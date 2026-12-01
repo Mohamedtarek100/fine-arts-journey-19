@@ -784,11 +784,21 @@ export class LouvreParisWorld3D {
   updateZoneCulling(force = false) {
     const camZ = this.camera.position.z;
     const nextZone = camZ < -8.5 && !this.droneActive ? 'indoor' : 'outdoor';
-    const showInterior = nextZone === 'indoor' || camZ < 48 || this.droneActive;
-    if (!force && nextZone === this.activeZone && this.louvreInteriorGroup.visible === showInterior) return;
-    this.activeZone = nextZone;
     const isIndoor = nextZone === 'indoor';
+    const showInterior = isIndoor || camZ < 48 || this.droneActive;
+    const showPlaza = isIndoor || camZ < 175 || this.droneActive;
+    if (this.policeHQGroup) this.policeHQGroup.visible = !isIndoor && (Math.abs(camZ - 170) < 175 || this.droneActive);
+    if (this.openHouseGroup) this.openHouseGroup.visible = !isIndoor && (Math.abs(camZ - 300) < 145 || this.droneActive);
+    if (this.intersections.length) {
+      for (let i = 0; i < this.intersections.length; i++) {
+        const inter = this.intersections[i];
+        if (inter.lensGroup) inter.lensGroup.visible = !isIndoor && (Math.abs(camZ - inter.z) < 160 || this.droneActive);
+      }
+    }
+    if (!force && nextZone === this.activeZone && this.louvreInteriorGroup.visible === showInterior && this.plazaBridgeGroup.visible === showPlaza) return;
+    this.activeZone = nextZone;
     this.outdoorCityGroup.visible = !isIndoor;
+    this.plazaBridgeGroup.visible = showPlaza;
     this.louvreInteriorGroup.visible = showInterior;
     for (let i = 0; i < this.louvreSpotLights.length; i++) {
       this.louvreSpotLights[i].visible = isIndoor;
@@ -1055,7 +1065,7 @@ export class LouvreParisWorld3D {
       const strip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.8, 0.72), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.5 }));
       strip.position.set(7.15, 2.4, -4.6 + idx * 0.75); policeHQ.add(strip);
     });
-    policeHQ.add(polBody, polCornice, polRoof, polSign); city.add(policeHQ);
+    policeHQ.add(polBody, polCornice, polRoof, polSign); this.policeHQGroup = policeHQ; city.add(policeHQ);
 
     // ---- ARC DE TRIOMPHE MONUMENT (z = +444) ----
     const arc = new THREE.Group(); arc.position.set(0, 0, 444);
@@ -1138,6 +1148,7 @@ export class LouvreParisWorld3D {
       badgeAr: '🏠 اضغط للدخول والصعود لشرفة منزل باريس العلوية',
       mesh: stairHit, worldPos: new THREE.Vector3(-25, 1.6, 300), radius: 14.0,
     });
+    this.openHouseGroup = house;
     this.outdoorCityGroup.add(house);
   }
 
@@ -1597,6 +1608,7 @@ export class LouvreParisWorld3D {
       const yMat = new THREE.MeshStandardMaterial({ color: 0xffcc00, emissive: 0xffb800, emissiveIntensity: 3.2 });
       const gMat = new THREE.MeshStandardMaterial({ color: 0x22e568, emissive: 0x1ed860, emissiveIntensity: 3.0 });
       const lights = [];
+      const lensGroup = new THREE.Group();
 
       [[-8.3, -1], [8.3, 1]].forEach(([px, dir]) => {
         const pz = z + dir * 4.5;
@@ -1611,7 +1623,7 @@ export class LouvreParisWorld3D {
           const m = new THREE.Mesh(lensGeo, mat);
           m.position.set(px + dir * 4.2, 4.9 + ly, pz + sideZ);
           if (sideZ < 0) m.rotation.y = Math.PI;
-          this.outdoorCityGroup.add(m);
+          lensGroup.add(m);
           return m;
         };
         const r1 = makeLens(0.46, rMat, 0.23), r2 = makeLens(0.46, rMat, -0.23);
@@ -1620,7 +1632,8 @@ export class LouvreParisWorld3D {
         lights.push({ r: [r1, r2], y: [y1, y2], g: [g1, g2] });
       });
 
-      this.intersections.push({ z, timer: offset, state: 'green', lights, mats: { rMat, yMat, gMat, redOff, yelOff, grnOff } });
+      this.outdoorCityGroup.add(lensGroup);
+      this.intersections.push({ z, timer: offset, state: 'green', lights, lensGroup, mats: { rMat, yMat, gMat, redOff, yelOff, grnOff } });
     });
     this.outdoorCityGroup.add(mastInst, armInst, boxInst);
   }
@@ -2963,12 +2976,15 @@ export class LouvreParisWorld3D {
     // Tight camera-following 45m×45m texel-snapped directional shadow frustum update!
     this.updateFollowingShadowFrustum(false);
 
-    // 45-Meter NPC AnimationMixer Culling (skips skeletal skinning CPU beyond 45m!)
+    // 45-Meter NPC AnimationMixer Culling + 75m Visibility Culling (eliminates distant skinned draw calls!)
     const camX = this.camera.position.x, camZ = this.camera.position.z;
     for (let i = 0; i < this.humanVisitors.length; i++) {
       const v = this.humanVisitors[i];
       const dx = camX - v.root.position.x, dz = camZ - v.root.position.z;
-      if (dx * dx + dz * dz < 2025) v.mixer.update(dt);
+      const d2 = dx * dx + dz * dz;
+      const visibleNow = d2 < 5625 && (isOutdoor ? v.root.position.z > -10 : v.root.position.z <= 2);
+      v.root.visible = visibleNow;
+      if (visibleNow && d2 < 2025) v.mixer.update(dt);
       if (v.walking && (isOutdoor || v.z0 < 0)) {
         const span = Math.max(1, Math.abs(v.z1 - v.z0));
         v.progress += (v.speed * dt * v.dir) / span;
