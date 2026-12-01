@@ -84,22 +84,114 @@ body.cinema-mode .proximity-prompt { opacity: 0 !important; pointer-events: none
 }
 body.cinema-mode .cinema-exit-bar { display: flex; }
 
-/* Live BMW Driving HUD Bar */
-body.bmw-driving .cat-guide-card { opacity: 0; pointer-events: none; }
-.bmw-drive-bar {
-  position: fixed; right: 16px; bottom: 18px; z-index: 118;
-  display: none; align-items: center; flex-wrap: wrap; gap: 8px;
-  max-width: calc(100vw - 122px); padding: 9px 14px; border-radius: 20px;
-  background: rgba(14, 11, 9, 0.94); border: 1.5px solid #78d2ff;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.78);
+/* Live Interactive BMW Driving Cockpit HUD (Steering Wheel + Gas/Brake Pedals + Cluster) */
+body.bmw-driving .cat-guide-card,
+body.bmw-driving .joystick-zone,
+body.train-riding .cat-guide-card,
+body.train-riding .joystick-zone { opacity: 0; pointer-events: none; }
+
+.bmw-cockpit-hud { position: fixed; inset: 0; z-index: 118; display: none; pointer-events: none; }
+body.bmw-driving .bmw-cockpit-hud { display: block; }
+.bmw-cockpit-hud > * { pointer-events: auto; }
+
+.bmw-top-cluster {
+  position: fixed; bottom: calc(16px + var(--sab)); left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  max-width: min(94vw, 520px); padding: 9px 14px; border-radius: 22px;
+  background: linear-gradient(160deg, rgba(12, 16, 28, 0.94), rgba(16, 12, 10, 0.94));
+  border: 1.5px solid rgba(120, 210, 255, 0.72);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.8);
 }
-body.bmw-driving .bmw-drive-bar { display: flex; }
 .bmw-speedo {
-  display: flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 999px;
+  display: flex; align-items: baseline; gap: 8px; padding: 3px 14px; border-radius: 999px;
   background: rgba(120, 210, 255, 0.14); border: 1px solid rgba(120, 210, 255, 0.42);
 }
-.bmw-speedo strong { font-family: var(--font-en); font-size: 1.35rem; color: #dff7ff; }
+.bmw-gear {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px;
+  background: #1c69d4; color: #fff; font-family: var(--font-en); font-size: 0.78rem; font-weight: 700;
+}
+.bmw-speedo strong { font-family: var(--font-en); font-size: 1.48rem; color: #e2f8ff; min-width: 36px; text-align: center; }
 .bmw-speedo span { font-size: 0.72rem; color: #9de0ff; font-weight: 700; }
+.bmw-cluster-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.btn-royal-ghost.compact-hud { padding: 6px 10px; font-size: 0.73rem; }
+
+/* Interactive Rotating BMW Steering Wheel (Bottom-Left) */
+.bmw-wheel-zone {
+  position: fixed; left: calc(16px + var(--sal)); bottom: calc(16px + var(--sab));
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+}
+.bmw-steer-row { display: flex; align-items: center; gap: 6px; }
+.bmw-steer-arrow {
+  width: 34px; height: 48px; border-radius: 12px; border: 1px solid rgba(120, 210, 255, 0.48);
+  background: rgba(14, 19, 32, 0.88); color: #d8f4ff; font-size: 0.95rem; font-weight: 700;
+  cursor: pointer; touch-action: none;
+}
+.bmw-steer-arrow:active, .bmw-steer-arrow.active { background: #1c69d4; border-color: #fff; transform: scale(0.94); }
+.bmw-wheel-ctrl {
+  width: 122px; height: 122px; border-radius: 50%; cursor: grab; touch-action: none;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.76));
+}
+.bmw-wheel-ctrl:active { cursor: grabbing; }
+#bmw-wheel-svg { width: 100%; height: 100%; transition: transform 0.06s linear; will-change: transform; }
+.bmw-ctrl-hint { font-size: 0.63rem; color: #bce9ff; background: rgba(12, 16, 26, 0.84); padding: 2px 10px; border-radius: 999px; }
+
+/* Metallic Ribbed Sport Gas & Brake Pedals (Bottom-Right) */
+.bmw-pedals-zone {
+  position: fixed; right: calc(16px + var(--sar)); bottom: calc(16px + var(--sab));
+  display: flex; align-items: flex-end; gap: 10px;
+}
+.bmw-pedal {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px;
+  padding: 10px 8px; border-radius: 14px; cursor: pointer; touch-action: none;
+  font-family: var(--font-body); color: #f6f9ff;
+  background: linear-gradient(180deg, #323947 0%, #191e28 55%, #10141c 100%);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.78), inset 0 2px 4px rgba(255, 255, 255, 0.18);
+  transition: transform 0.08s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+.bmw-pedal.gas { width: 70px; height: 120px; border: 1.5px solid rgba(112, 214, 255, 0.72); }
+.bmw-pedal.brake { width: 74px; height: 92px; border: 1.5px solid rgba(255, 104, 118, 0.72); }
+.pedal-ribs {
+  position: absolute; top: 10px; left: 10px; right: 10px; height: 42%;
+  border-radius: 8px; opacity: 0.55;
+  background: repeating-linear-gradient(180deg, rgba(220, 232, 248, 0.35) 0 4px, rgba(0, 0, 0, 0.55) 4px 10px);
+}
+.bmw-pedal strong { position: relative; z-index: 1; font-size: 0.86rem; font-weight: 700; }
+.bmw-pedal small { position: relative; z-index: 1; font-size: 0.62rem; opacity: 0.82; }
+.bmw-pedal.gas:active, .bmw-pedal.gas.pressed {
+  transform: perspective(180px) rotateX(18deg) translateY(4px);
+  border-color: #9ef0ff; box-shadow: 0 6px 24px rgba(84, 210, 255, 0.55);
+}
+.bmw-pedal.brake:active, .bmw-pedal.brake.pressed {
+  transform: perspective(180px) rotateX(18deg) translateY(4px);
+  border-color: #ff949e; box-shadow: 0 6px 24px rgba(255, 76, 96, 0.55);
+}
+
+/* Paris Express Train Ride Floating HUD Bar */
+.train-ride-bar {
+  position: fixed; bottom: calc(18px + var(--sab)); left: 50%; transform: translateX(-50%);
+  z-index: 119; display: none; align-items: center; flex-wrap: wrap; justify-content: center; gap: 9px;
+  max-width: 94vw; padding: 10px 16px; border-radius: 999px;
+  background: linear-gradient(145deg, rgba(16, 26, 48, 0.95), rgba(14, 11, 8, 0.95));
+  border: 1.5px solid var(--gold-200); box-shadow: 0 18px 46px rgba(0, 0, 0, 0.82);
+}
+body.train-riding .train-ride-bar { display: flex; }
+.train-speedo { display: flex; align-items: baseline; gap: 7px; color: var(--gold-100); font-size: 0.82rem; font-weight: 700; }
+.train-speedo strong { font-family: var(--font-en); font-size: 1.32rem; color: #fff2c6; }
+.train-speedo small { font-size: 0.7rem; color: var(--gold-300); }
+
+/* Cake Wisdom Parchment Card inside Cake Modal */
+.cake-wisdom-parchment {
+  margin: 0 auto 14px; padding: 14px 18px; border-radius: 16px;
+  background: linear-gradient(155deg, rgba(248, 232, 194, 0.14), rgba(214, 171, 82, 0.08));
+  border: 1.4px solid rgba(238, 210, 138, 0.62);
+  box-shadow: inset 0 0 24px rgba(238, 210, 138, 0.08);
+}
+.cake-wisdom-parchment span { display: block; font-size: 0.74rem; color: var(--gold-200); font-weight: 700; margin-bottom: 5px; }
+.cake-wisdom-parchment blockquote {
+  font-family: var(--font-display); font-size: clamp(1.12rem, 2.2vw, 1.42rem);
+  font-weight: 700; color: #fff4d2; line-height: 1.75;
+}
+.cake-scroll-card { max-width: 640px; }
 
 /* ==================== BUTTONS ==================== */
 .btn-royal-gold {
@@ -697,7 +789,7 @@ body.portal-open .cat-guide-card { opacity: 0; pointer-events: none; }
   .gt-sep, #seals-counter { display: none; }
   .gt-actions { gap: 4px; flex-shrink: 0; }
   .hud-pill { padding: 5px 7px; font-size: 0.65rem; }
-  #gt-visitor-btn { max-width: 68px; overflow: hidden; text-overflow: ellipsis; }
+  #gt-visitor-btn { max-width: 56px; overflow: hidden; text-overflow: ellipsis; }
   .lbl-full { display: none; }
   .lbl-short { display: inline; }
   .hide-xs { display: none; }
@@ -728,4 +820,11 @@ body.portal-open .cat-guide-card { opacity: 0; pointer-events: none; }
   .gate-crest { width: 44px; height: 44px; }
   .pin-box { width: 50px; height: 54px; font-size: 1.45rem; }
   .kp-key { height: 44px; font-size: 1.15rem; }
+
+  .bmw-top-cluster { top: calc(52px + var(--sat)); bottom: auto; padding: 6px 10px; gap: 5px; }
+  .bmw-wheel-ctrl { width: 96px; height: 96px; }
+  .bmw-steer-arrow { width: 28px; height: 42px; font-size: 0.82rem; }
+  .bmw-pedal.gas { width: 62px; height: 102px; }
+  .bmw-pedal.brake { width: 64px; height: 80px; }
+  .bmw-ctrl-hint { display: none; }
 }

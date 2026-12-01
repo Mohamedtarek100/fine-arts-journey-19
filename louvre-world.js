@@ -70,7 +70,11 @@ import {
   createDefaultCustomLouvreCanvas,
   createLouvreSignTexture,
   createPawPrintTexture,
-} from './louvre-assets.js?v=28';
+  createBmwRoundelTexture,
+  createSkyBannerTexture,
+  createTrainLiveryTexture,
+  createCakeScrollTexture,
+} from './louvre-assets.js?v=30';
 
 export const BMW_PAINTS = [
   { id: 'sapphire', labelAr: 'أزرق ياقوتي BMW', hex: 0x0b3b78 },
@@ -309,8 +313,9 @@ export class LouvreParisWorld3D {
     this.callbacks = callbacks;
 
     this.isMobile = window.innerWidth < 900 || Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-    // Desktop: half-res selective Bloom + 2048px 45m shadow frustum; Mobile/Touch: zero-composer fast path + 1024px 45m shadows!
-    this.qualityMode = this.isMobile ? 'smooth60' : 'ultra';
+    // Default ALL devices to lightest ultra-fast mode ('eco') on first load so every phone & laptop runs butter-smooth!
+    // Users can switch to 'smooth60' (shadows) or 'ultra' (HDR Bloom + 2K shadows) anytime in Tools!
+    this.qualityMode = 'eco';
     this.timeOfDay = 'sunset';
     this.weatherMode = 'clear';
     this.uvMode = false;
@@ -319,7 +324,7 @@ export class LouvreParisWorld3D {
     this.portalTickAccum = 0;
 
     // Adaptive FPS Watchdog (3-second rolling window -> auto step-down DPR / post-processing if FPS < 32)
-    this.dprCeiling = this.isMobile ? 1.25 : 1.5;
+    this.dprCeiling = this.isMobile ? 1.15 : 1.5;
     this.watchdogDpr = this.dprCeiling;
     this.watchdogLevel = 0;
     this.fpsFrames = 0;
@@ -330,6 +335,32 @@ export class LouvreParisWorld3D {
     this.lastShadowSnapZ = Infinity;
     this.shadowMapSize = this.isMobile ? 1024 : 2048;
     this.activeZone = 'outdoor';
+
+    // Interactive BMW Cockpit Controls (Steering Wheel + Gas/Brake Pedals + Sport Turbo + Chase/Cockpit Cam)
+    this.bmwPedalThrottle = 0;
+    this.bmwPedalBrake = false;
+    this.bmwWheelSteer = 0;
+    this.bmwSportMode = false;
+    this.bmwCameraMode = 'chase';
+
+    // Paris Express Train on Real Steel Rails (Direct Champs-Élysées <-> Musée du Louvre Shuttle!)
+    this.ridingTrain = false;
+    this.trainRoot = null;
+    this.trainZ = 372;
+    this.trainDir = -1; // -1 = North toward Louvre (z=28), +1 = South toward Champs-Élysées (z=372)
+    this.trainSpeed = 0;
+    this.trainWaitTimer = 3.0;
+    this.trainTargetZ = 28;
+    this.trainClackAccum = 0;
+
+    // Sky Banner Planes, Louvre Fireworks Rockets & Destination Sky-Beacon
+    this.skyPlanes = [];
+    this.skyRockets = [];
+    this.rocketBurstParticles = [];
+    this.rocketSpawnTimer = 0.8;
+    this.rocketBarrageQueue = 0;
+    this.destinationBeacon = null;
+    this.beaconEnabled = true;
 
     // Zone-based scene groups for instant indoor/outdoor culling
     this.outdoorCityGroup = new THREE.Group();
@@ -454,8 +485,8 @@ export class LouvreParisWorld3D {
 
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
     this.baseFov = aspect < 0.85 ? 64 : 52;
-    // Match camera.far (315m) with FogExp2 for early frustum culling while keeping Eiffel Tower (262m) crisp!
-    this.camera = new THREE.PerspectiveCamera(this.baseFov, aspect, 0.3, 315);
+    // Match camera.far (435m) so Louvre sky-rockets & Eiffel Tower shine cleanly from Station 1 while zone-culling interior/plaza!
+    this.camera = new THREE.PerspectiveCamera(this.baseFov, aspect, 0.3, 435);
 
     this.assets = new AssetManager(this.renderer, (pct, labelAr) => {
       if (this.callbacks.onLoadProgress) this.callbacks.onLoadProgress(pct, labelAr);
@@ -581,6 +612,10 @@ export class LouvreParisWorld3D {
     this.buildOrnateParisianStreetlampsAndPlaneTrees();
     this.buildWorkingTrafficLightsAndIntersections();
     this.buildBronzeEiffelTower();
+    this.buildParisExpressRailwayAndTrain();
+    this.buildSkyBannerPlanes();
+    this.buildLouvreSkyRockets();
+    this.buildDestinationSkyBeacon();
     this.buildOpenPortalLouvrePyramidAndFountain();
     this.buildLouvreGrandGalleryInterior();
     this.buildFourInteractiveArtifactsAndSculpture();
@@ -1355,6 +1390,36 @@ export class LouvreParisWorld3D {
     heroShadow.rotation.x = -Math.PI / 2; heroShadow.position.y = 0.04;
     heroWrapper.add(heroShadow);
 
+    // ---- AUTHENTIC 3D BEVELED BMW ROUNDEL EMBLEMS (FRONT HOOD + REAR TRUNK + COCKPIT HUB!) ----
+    const bmwRoundelTex = createBmwRoundelTexture();
+    const bmwRoundelMat = new THREE.MeshPhysicalMaterial({
+      map: bmwRoundelTex, roughness: 0.12, metalness: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.05,
+    });
+    const makeBmwEmblem3D = (radius = 0.125) => {
+      const em = new THREE.Group();
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius * 1.14, 0.022, 24), heroChromeMat);
+      bezel.rotation.x = Math.PI / 2;
+      const face = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), bmwRoundelMat);
+      face.position.z = 0.013;
+      em.add(bezel, face);
+      return em;
+    };
+    // 1. Front Hood BMW Roundel (clearly visible from Station 1 showcase & close-up!)
+    const frontEmblem = makeBmwEmblem3D(0.145);
+    frontEmblem.position.set(0, 0.77, 2.13);
+    frontEmblem.rotation.x = -Math.PI * 0.34;
+    // 2. Rear Trunk Lid BMW Roundel (clearly visible when driving in Chase Camera!)
+    const rearEmblem = makeBmwEmblem3D(0.135);
+    rearEmblem.position.set(0, 0.89, -2.19);
+    rearEmblem.rotation.y = Math.PI;
+    rearEmblem.rotation.x = 0.24;
+    // 3. Cockpit Steering Wheel Center BMW Roundel (visible in First-Person Cockpit View!)
+    const hubEmblem = makeBmwEmblem3D(0.055);
+    hubEmblem.position.set(-0.42, 0.88, 0.28);
+    hubEmblem.rotation.y = Math.PI;
+    hubEmblem.rotation.x = 0.32;
+    heroWrapper.add(frontEmblem, rearEmblem, hubEmblem);
+
     [-0.7, 0.7].forEach((hx) => {
       const hGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xfff2cc, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
       hGlow.scale.set(1.25, 1.25, 1); hGlow.position.set(hx, 0.65, 2.34);
@@ -1546,6 +1611,9 @@ export class LouvreParisWorld3D {
     if (!this.drivingBmw) return;
     this.drivingBmw = false;
     this.bmwSpeed = 0;
+    this.bmwPedalThrottle = 0;
+    this.bmwPedalBrake = false;
+    this.bmwWheelSteer = 0;
     if (this.bmwBadge) this.bmwBadge.visible = true;
 
     // Step out onto the Champs-Élysées promenade or Louvre Plaza right beside the parked BMW!
@@ -1695,6 +1763,409 @@ export class LouvreParisWorld3D {
     tower.add(this.eiffelSparklePoints);
     this.outdoorCityGroup.add(tower);
   }
+
+  /* ==================== AUTHENTIC PARIS EXPRESS RAILWAY (STEEL RAILS + TIES + STATIONS + TGV TRAIN) ==================== */
+  buildParisExpressRailwayAndTrain() {
+    const city = this.outdoorCityGroup;
+    const trackX = 3.35, zStart = 382, zEnd = 24, trackLen = zStart - zEnd, midZ = (zStart + zEnd) * 0.5;
+
+    // 1. Crushed Granite Ballast Bed along railway corridor
+    const ballastMat = new THREE.MeshStandardMaterial({
+      map: this.flagstoneScan.map, color: 0x524c44, roughness: 0.92, metalness: 0.04,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    });
+    const ballast = new THREE.Mesh(new THREE.PlaneGeometry(2.35, trackLen + 4), ballastMat);
+    ballast.rotation.x = -Math.PI / 2; ballast.position.set(trackX, 0.036, midZ); ballast.receiveShadow = true;
+    city.add(ballast);
+
+    // 2. Instanced Weathered Timber / Concrete Railway Sleepers (Cross-Ties -> 1 Draw Call for all 376 ties!)
+    const sleeperCount = Math.floor(trackLen / 0.95);
+    const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.86, metalness: 0.05 });
+    const sleeperInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.05, 0.09, 0.24), sleeperMat, sleeperCount);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < sleeperCount; i++) {
+      dummy.position.set(trackX, 0.06, zEnd + i * 0.95);
+      dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      sleeperInst.setMatrixAt(i, dummy.matrix);
+    }
+    city.add(sleeperInst);
+
+    // 3. Twin Gleaming Metallic Steel Rails (real gauge 1.435m!)
+    const steelRailMat = new THREE.MeshStandardMaterial({ color: 0xc2cbd6, metalness: 0.94, roughness: 0.22 });
+    const railInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.085, 0.12, trackLen + 2), steelRailMat, 2);
+    [-0.71, 0.71].forEach((rx, i) => {
+      dummy.position.set(trackX + rx, 0.14, midZ); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      railInst.setMatrixAt(i, dummy.matrix);
+    });
+    city.add(railInst);
+
+    // 4. Overhead Catenary Masts, Cantilever Arms & Copper Power Contact Wire (Instanced!)
+    const mastZs = [];
+    for (let z = 364; z >= 44; z -= 32) {
+      if (Math.abs(z - 300) < 14 || Math.abs(z - 170) < 14 || Math.abs(z - 65) < 14) continue;
+      mastZs.push(z);
+    }
+    const catMastInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.08, 5.1, 7), this.mats.parisGreenIron, mastZs.length);
+    const catArmInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.9, 0.065, 0.065), this.mats.parisGreenIron, mastZs.length);
+    mastZs.forEach((z, i) => {
+      dummy.position.set(trackX + 1.55, 2.55, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      catMastInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(trackX + 0.65, 4.78, z); dummy.updateMatrix();
+      catArmInst.setMatrixAt(i, dummy.matrix);
+    });
+    const powerWire = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, trackLen, 6), this.mats.gold);
+    powerWire.rotation.x = Math.PI / 2; powerWire.position.set(trackX, 4.72, midZ);
+    city.add(catMastInst, catArmInst, powerWire);
+
+    // 5. Two Elegant Parisian Railway Stations (Champs-Élysées Departure & Musée du Louvre Arrival!)
+    const buildStationPlatform = (zCenter, titleAr, subEn, id) => {
+      const st = new THREE.Group(); st.position.set(trackX + 2.35, 0, zCenter);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.36, 15.0), this.mats.limestoneTrim); deck.position.y = 0.18;
+      const safetyEdge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 15.0), this.mats.goldGlow); safetyEdge.position.set(-0.98, 0.19, 0);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.14, 15.4), this.mats.glassPyramid); roof.position.set(-0.1, 3.45, 0);
+      const roofRim = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 15.5), this.mats.parisGreenIron); roofRim.position.set(-0.1, 3.36, 0);
+      [-5.5, 0, 5.5].forEach((pz) => {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 8), this.mats.parisGreenIron);
+        col.position.set(0.65, 1.78, pz); st.add(col);
+      });
+      const signTex = createDistrictSignTexture(titleAr, subEn, '#f5cb6c', '#101d38');
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.2), new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }));
+      sign.position.set(-1.15, 2.85, 0); sign.rotation.y = -Math.PI / 2;
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.6, 15.0), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.set(-1.2, 1.8, 0); hit.userData.interactId = id;
+      st.add(deck, safetyEdge, roof, roofRim, sign, hit);
+      city.add(st);
+      this.interactables.push({
+        id, titleAr,
+        badgeAr: zCenter > 100 ? '🚆 اضغط لركوب قطار اللوفر السريع (وصول مباشر للمتحف)' : '🚆 اضغط لركوب قطار الشانزليزيه السريع',
+        mesh: hit, worldPos: new THREE.Vector3(trackX + 1.2, 1.6, zCenter), radius: 10.5,
+      });
+    };
+    buildStationPlatform(372, '🚆 محطة قطار اللوفر السريع • اركب هنا', 'PARIS EXPRESS • DIRECT TO LOUVRE', 'train-ride');
+    buildStationPlatform(28, '🏛️ محطة متحف اللوفر • الهرم أمامك', 'MUSÉE DU LOUVRE STATION', 'train-ride');
+
+    // 6. Realistic Sculpted Aerodynamic Paris Express TGV Train (3 linked carriages riding on the steel rails!)
+    const train = new THREE.Group();
+    train.userData.dynamic = true;
+    const liveryTex = createTrainLiveryTexture();
+    const liveryMat = new THREE.MeshPhysicalMaterial({
+      map: liveryTex, metalness: 0.58, roughness: 0.24, clearcoat: 0.85, clearcoatRoughness: 0.08,
+    });
+    const noseSilverMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe6ecf4, metalness: 0.72, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.06,
+    });
+    const navySkirtMat = new THREE.MeshStandardMaterial({ color: 0x10203e, metalness: 0.65, roughness: 0.3 });
+    const cabGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0b121c, metalness: 0.2, roughness: 0.05, clearcoat: 1.0, envMapIntensity: 1.5,
+    });
+    const bogieMat = new THREE.MeshStandardMaterial({ color: 0x1c2026, metalness: 0.8, roughness: 0.42 });
+
+    // Sculpted aerodynamic TGV bullet nose profile
+    const noseShape = new THREE.Shape();
+    noseShape.moveTo(0, 0.42);
+    noseShape.lineTo(3.4, 0.42);
+    noseShape.quadraticCurveTo(4.0, 0.52, 3.85, 1.05);
+    noseShape.quadraticCurveTo(3.15, 2.15, 1.45, 2.75);
+    noseShape.lineTo(0, 2.88);
+    noseShape.closePath();
+    const noseGeo = new THREE.ExtrudeGeometry(noseShape, { depth: 1.92, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 2 });
+    noseGeo.translate(0, 0, -0.96);
+    noseGeo.rotateY(Math.PI / 2); // Points toward -Z (North)!
+
+    // Build 3 articulated carriages (Front Power Car, Central Coach, Rear Power Car)
+    [-9.2, 0, 9.2].forEach((cz, idx) => {
+      const car = new THREE.Group(); car.position.z = cz;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.12, 2.48, 8.6), [
+        liveryMat, liveryMat, noseSilverMat, navySkirtMat, navySkirtMat, navySkirtMat,
+      ]);
+      body.position.y = 1.66;
+      const roofPod = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.26, 6.2), navySkirtMat);
+      roofPod.position.y = 3.0;
+      const bogieFront = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.44, 1.85), bogieMat); bogieFront.position.set(0, 0.38, -2.8);
+      const bogieRear = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.44, 1.85), bogieMat); bogieRear.position.set(0, 0.38, 2.8);
+      car.add(body, roofPod, bogieFront, bogieRear);
+
+      if (idx === 0 || idx === 2) {
+        const nose = new THREE.Mesh(noseGeo, noseSilverMat);
+        nose.position.z = idx === 0 ? -4.25 : 4.25;
+        if (idx === 2) nose.rotation.y = Math.PI;
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.78, 1.85), cabGlassMat);
+        windshield.position.set(0, 2.02, idx === 0 ? -5.65 : 5.65);
+        windshield.rotation.x = idx === 0 ? -0.52 : 0.52;
+        car.add(nose, windshield);
+
+        // Twin glowing LED headlights on front, red LED taillights on rear
+        const lightZ = idx === 0 ? -7.95 : 7.95;
+        const lightHex = idx === 0 ? 0xfff2cc : 0xff2838;
+        [-0.58, 0.58].forEach((lx) => {
+          const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: lightHex, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false }));
+          glow.scale.set(1.2, 1.2, 1); glow.position.set(lx, 0.96, lightZ);
+          car.add(glow);
+        });
+      }
+      if (idx === 1) {
+        // Roof diamond pantograph touching overhead catenary wire!
+        const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.15, 0.06), this.mats.gold); p1.position.set(0, 3.55, -0.35); p1.rotation.x = 0.48;
+        const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.15, 0.06), this.mats.gold); p2.position.set(0, 4.25, -0.35); p2.rotation.x = -0.48;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.14), this.mats.gold); bar.position.set(0, 4.7, 0);
+        car.add(p1, p2, bar);
+      }
+      train.add(car);
+    });
+
+    // Soft radial contact shadow under the full 26m train
+    const trainShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 27.5),
+      new THREE.MeshBasicMaterial({ map: this.contactShadowTex, transparent: true, opacity: 0.82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    );
+    trainShadow.rotation.x = -Math.PI / 2; trainShadow.position.y = 0.048;
+    const trainBadge = new THREE.Sprite(new THREE.SpriteMaterial({ map: createGuideBadgeTexture('🚆 قطار اللوفر السريع', 'اضغط للوصول المباشر إلى المتحف', '#f5cb6c'), transparent: true, depthWrite: false }));
+    trainBadge.scale.set(2.8, 0.72, 1); trainBadge.position.set(0, 4.2, -9.2);
+    this.trainBadge = trainBadge;
+    const trainHit = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 26.5), new THREE.MeshBasicMaterial({ visible: false }));
+    trainHit.position.y = 1.7; trainHit.userData.interactId = 'train-ride';
+    train.add(trainShadow, trainBadge, trainHit);
+    train.traverse((c) => { c.userData.dynamic = true; });
+    train.position.set(trackX, 0, this.trainZ);
+
+    this.trainRoot = train;
+    city.add(train);
+  }
+
+  enterParisTrainRide() {
+    if (!this.trainRoot) return false;
+    this.stopDroneTour(); this.stopBoulevardCabRide(); this.setGuidePhase('idle');
+    if (this.drivingBmw) this.exitBmwDrive();
+    this.inHouseUpperFloor = false; this.playerFloorY = 0;
+
+    // Decide destination: if in Champs-Élysées (z > 120) -> express straight to Louvre Pyramid (z=28); else back to Champs-Élysées (z=372)!
+    const goToLouvre = this.playerPos.z > 120;
+    this.trainTargetZ = goToLouvre ? 28 : 372;
+    this.trainDir = goToLouvre ? -1 : 1;
+    // Bring train right to the visitor's nearest station immediately so there is zero waiting!
+    this.trainZ = Math.max(28, Math.min(372, goToLouvre ? Math.max(this.playerPos.z - 6, 85) : Math.min(this.playerPos.z + 6, 315)));
+    this.trainRoot.position.z = this.trainZ;
+    this.playerPos.set(3.35, 1.68, this.trainZ);
+    this.updateZoneCulling(true);
+    this.trainSpeed = 0;
+    this.trainWaitTimer = 0;
+    this.ridingTrain = true;
+    if (this.trainBadge) this.trainBadge.visible = false;
+    if (this.callbacks.onTrainRideChange) this.callbacks.onTrainRideChange(true, goToLouvre ? 'louvre' : 'champs');
+    return true;
+  }
+
+  exitParisTrainRide(arrived = false) {
+    if (!this.ridingTrain) return;
+    this.ridingTrain = false;
+    this.trainSpeed = 0;
+    this.trainWaitTimer = 4.5;
+    if (this.trainBadge) this.trainBadge.visible = true;
+
+    const landZ = Math.max(19.5, Math.min(378, this.trainZ));
+    this.playerPos.set(0.2, 1.68, landZ);
+    this.resolveCollisions(this.playerPos);
+
+    // Sync closest landmark & place active guide right beside the visitor!
+    let bestIdx = 0, bestD = Infinity;
+    for (let i = 0; i <= 4; i++) {
+      const d = Math.abs(landZ - STORY_WAYPOINTS[i].z);
+      if (d < bestD) { bestD = d; bestIdx = i; }
+    }
+    this.currentWaypointIdx = bestIdx;
+    const wp = STORY_WAYPOINTS[bestIdx];
+    this.guidePos.set(wp.guideX, 0, Math.max(14.5, landZ - 3.0));
+    this.guideRoot.position.copy(this.guidePos);
+    this.targetYaw = 0; this.playerYaw = 0; this.targetPitch = 0.03; this.playerPitch = 0.03;
+    if (this.callbacks.onWaypointChange) this.callbacks.onWaypointChange(bestIdx, wp);
+    if (this.callbacks.onTrainRideChange) this.callbacks.onTrainRideChange(false, arrived ? (landZ < 60 ? 'louvre' : 'champs') : 'stop', bestIdx, wp);
+  }
+
+  /* ==================== FLYING AIRPLANES TOWING GLOWING ARABIC SKY BANNERS ==================== */
+  buildSkyBannerPlanes() {
+    const planeBodyMat = new THREE.MeshStandardMaterial({ color: 0xf2f5fa, metalness: 0.55, roughness: 0.25 });
+    const planeTrimMat = new THREE.MeshStandardMaterial({ color: 0x1b3a72, metalness: 0.6, roughness: 0.3 });
+    const propMat = new THREE.MeshStandardMaterial({ color: 0x1a1c22, metalness: 0.8, roughness: 0.3 });
+
+    const specs = [
+      {
+        mainAr: 'الثانوية ليست آخر الطريق بل هي البداية',
+        subAr: 'هدفكِ تصنعينه كل يوم بشغف وفرح',
+        bgHex: '#151226',
+        cx: -2, cz: 215, rx: 42, rz: 145, y: 42, speed: 0.145, phase: 0.45,
+      },
+      {
+        mainAr: 'كل عامٍ وأنتِ متألقة يا يمنى • 19',
+        subAr: 'نحو كلية الفنون الجميلة • HEY',
+        bgHex: '#2c1220',
+        cx: 4, cz: 195, rx: 52, rz: 155, y: 50, speed: 0.12, phase: Math.PI + 0.55,
+      },
+    ];
+
+    specs.forEach((sp) => {
+      const rig = new THREE.Group();
+      rig.userData.dynamic = true;
+
+      // Sculpted sleek airplane
+      const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 6.2, 10), planeBodyMat);
+      fuselage.rotation.x = Math.PI / 2;
+      const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.3, 10), planeTrimMat);
+      noseCone.rotation.x = Math.PI / 2; noseCone.position.z = 3.7;
+      const wings = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.16, 1.55), planeBodyMat);
+      wings.position.set(0, 0.1, 0.4);
+      const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.85, 1.45), planeTrimMat);
+      tailFin.position.set(0, 0.95, -2.55);
+      const tailWing = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.85), planeBodyMat);
+      tailWing.position.set(0, 0.25, -2.65);
+      const prop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.08), propMat);
+      prop.position.set(0, 0, 4.4);
+
+      const redStrobe = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff2c38, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      redStrobe.scale.set(1.6, 1.6, 1); redStrobe.position.set(-4.8, 0.12, 0.4);
+      const grnStrobe = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x30f278, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      grnStrobe.scale.set(1.6, 1.6, 1); grnStrobe.position.set(4.8, 0.12, 0.4);
+
+      // Tow cable & large luminous gently waving cloth banner behind the airplane!
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 6.8, 5), this.mats.gold);
+      rope.rotation.x = Math.PI / 2; rope.position.set(0, 0, -6.4);
+
+      const bannerTex = createSkyBannerTexture(sp.mainAr, sp.subAr, sp.bgHex);
+      const bannerGeo = new THREE.PlaneGeometry(30, 7.5, 10, 1);
+      const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide });
+      const bannerMesh = new THREE.Mesh(bannerGeo, bannerMat);
+      bannerMesh.rotation.y = Math.PI / 2; // Readable from both left & right sides of the boulevard!
+      bannerMesh.position.set(0, -0.35, -24.8);
+
+      rig.add(fuselage, noseCone, wings, tailFin, tailWing, prop, redStrobe, grnStrobe, rope, bannerMesh);
+      rig.traverse((c) => { c.userData.dynamic = true; });
+      this.outdoorCityGroup.add(rig);
+      this.skyPlanes.push({ rig, prop, bannerMesh, bannerBasePos: bannerGeo.attributes.position.array.slice(), ...sp });
+    });
+  }
+
+  focusSkyBannerPlanes() {
+    if (!this.skyPlanes.length) return;
+    if (this.drivingBmw) this.exitBmwDrive();
+    if (this.ridingTrain) this.exitParisTrainRide(false);
+    this.setGuidePhase('idle');
+    if (this.playerPos.z < 10) this.teleportToWaypoint(4, false);
+    const p = this.skyPlanes[0].rig.position;
+    const dx = p.x - this.playerPos.x, dy = p.y - this.playerPos.y, dz = p.z - this.playerPos.z;
+    const horiz = Math.max(1, Math.hypot(dx, dz));
+    this.targetYaw = Math.atan2(-dx, -dz);
+    this.targetPitch = Math.max(-0.2, Math.min(0.58, Math.atan2(dy, horiz)));
+    this.setZoom(true);
+  }
+
+  /* ==================== SKY ROCKETS & FIREWORKS LAUNCHING OVER MUSÉE DU LOUVRE (2 DRAW CALLS!) ==================== */
+  buildLouvreSkyRockets() {
+    const maxRockets = 8;
+    const rPos = new Float32Array(maxRockets * 3);
+    const rCol = new Float32Array(maxRockets * 3);
+    const rGeo = new THREE.BufferGeometry();
+    rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+    rGeo.setAttribute('color', new THREE.BufferAttribute(rCol, 3));
+    this.rocketStreakPoints = new THREE.Points(
+      rGeo,
+      new THREE.PointsMaterial({ size: 3.4, map: this.glowTex, vertexColors: true, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    this.rocketStreakPoints.frustumCulled = false;
+    this.rocketStreakPoints.userData.dynamic = true;
+
+    const maxBurst = 280;
+    const bPos = new Float32Array(maxBurst * 3);
+    const bCol = new Float32Array(maxBurst * 3);
+    const bGeo = new THREE.BufferGeometry();
+    bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+    bGeo.setAttribute('color', new THREE.BufferAttribute(bCol, 3));
+    this.rocketBurstPoints = new THREE.Points(
+      bGeo,
+      new THREE.PointsMaterial({ size: 2.8, map: this.glowTex, vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    this.rocketBurstPoints.frustumCulled = false;
+    this.rocketBurstPoints.userData.dynamic = true;
+
+    for (let i = 0; i < maxRockets; i++) {
+      this.skyRockets.push({ active: false, x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, burstY: 50, color: new THREE.Color(0xffd26b) });
+      rPos[i * 3 + 1] = -999;
+    }
+    for (let i = 0; i < maxBurst; i++) {
+      this.rocketBurstParticles.push({ active: false, x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1.8, r: 1, g: 0.85, b: 0.4 });
+      bPos[i * 3 + 1] = -999;
+    }
+    this.outdoorCityGroup.add(this.rocketStreakPoints, this.rocketBurstPoints);
+  }
+
+  spawnSingleLouvreRocket() {
+    const slot = this.skyRockets.find((r) => !r.active);
+    if (!slot) return;
+    const palette = [0xffd86b, 0xff5c8a, 0x5ce1ff, 0x72f5a6, 0xc98eff, 0xff9454];
+    slot.active = true;
+    slot.x = (Math.random() - 0.5) * 44;
+    slot.y = 14;
+    slot.z = -18 + Math.random() * 24;
+    slot.vx = (Math.random() - 0.5) * 3.5;
+    slot.vy = 26 + Math.random() * 11;
+    slot.vz = (Math.random() - 0.5) * 2.5;
+    slot.burstY = 44 + Math.random() * 22;
+    slot.color.setHex(palette[Math.floor(Math.random() * palette.length)]);
+  }
+
+  explodeLouvreRocket(rocket) {
+    let spawned = 0;
+    const count = 42;
+    for (let i = 0; i < this.rocketBurstParticles.length && spawned < count; i++) {
+      const p = this.rocketBurstParticles[i];
+      if (p.active) continue;
+      p.active = true;
+      p.x = rocket.x; p.y = rocket.y; p.z = rocket.z;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      const spd = 6.5 + Math.random() * 11.5;
+      p.vx = Math.sin(ph) * Math.cos(th) * spd;
+      p.vy = Math.cos(ph) * spd + 2.5;
+      p.vz = Math.sin(ph) * Math.sin(th) * spd;
+      p.life = 0; p.maxLife = 1.65 + Math.random() * 0.7;
+      p.r = rocket.color.r; p.g = rocket.color.g; p.b = rocket.color.b;
+      spawned++;
+    }
+    if (this.callbacks.onRocketBurst && this.activeZone === 'outdoor') this.callbacks.onRocketBurst();
+  }
+
+  launchLouvreRocketShow() {
+    this.rocketBarrageQueue = 8;
+    this.rocketSpawnTimer = 0.05;
+    this.spawnSingleLouvreRocket();
+    this.spawnSingleLouvreRocket();
+  }
+
+  /* ==================== DESTINATION SKY-BEACON WAYPOINT GUIDE BEAM ==================== */
+  buildDestinationSkyBeacon() {
+    const beamMat = new THREE.MeshBasicMaterial({
+      map: this.beamTex, color: 0xffe08a, transparent: true, opacity: 0.24,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
+    });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.2, 82, 12, 1, true), beamMat);
+    beam.position.set(0, 41, 7.0); // Shines right over the Louvre Glass Pyramid so nobody ever gets lost!
+    beam.userData.dynamic = true;
+    this.destinationBeacon = beam;
+    this.scene.add(beam);
+  }
+
+  toggleDestinationBeacon() {
+    this.beaconEnabled = !this.beaconEnabled;
+    if (this.destinationBeacon) this.destinationBeacon.visible = this.beaconEnabled;
+    return this.beaconEnabled;
+  }
+
+  /* ==================== BMW COCKPIT CONTROLS (WHEEL + PEDALS + SPORT + CAMERA) ==================== */
+  setBmwPedalInput(gas, brake) {
+    this.bmwPedalThrottle = gas ? 1 : (brake ? -1 : 0);
+    this.bmwPedalBrake = Boolean(brake);
+  }
+  setBmwWheelSteer(val) { this.bmwWheelSteer = Math.max(-1, Math.min(1, Number(val) || 0)); }
+  toggleBmwSportMode() { this.bmwSportMode = !this.bmwSportMode; return this.bmwSportMode; }
+  toggleBmwCameraMode() { this.bmwCameraMode = this.bmwCameraMode === 'chase' ? 'cockpit' : 'chase'; return this.bmwCameraMode; }
 
   /* ==================== COUR NAPOLÉON, PHYSICAL GLASS PYRAMID & FOUNTAIN ==================== */
   buildOpenPortalLouvrePyramidAndFountain() {
@@ -2149,6 +2620,35 @@ export class LouvreParisWorld3D {
     const cakeHit = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 4.6, 12), new THREE.MeshBasicMaterial({ visible: false }));
     cakeHit.position.y = 2.3; cakeHit.userData.interactId = 'cake'; rotunda.add(cakeHit);
     this.interactables.push({ id: 'cake', titleAr: 'تورتة العام التاسع عشر', badgeAr: '🎂 اضغط على التورتة للاحتفال وإطفاء شمعتي 1 و 9', mesh: cakeHit, worldPos: new THREE.Vector3(0, 2.2, -93), radius: 12.5 });
+
+    // ---- ROYAL WISDOM PARCHMENT SCROLL STANDING RIGHT BESIDE THE 3D BIRTHDAY CAKE! ----
+    // Displays exact quote: «ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف»
+    const scrollGrp = new THREE.Group();
+    scrollGrp.position.set(3.55, 0, 2.6); // World (3.55, 0, -90.4) right beside the cake facing entering visitors!
+    scrollGrp.rotation.y = -0.52;
+    const sPed = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.95, 0.72), this.mats.marble); sPed.position.y = 0.475;
+    const sRim = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.08, 0.78), this.mats.goldGlow); sRim.position.y = 0.96;
+    const sFrame = new THREE.Mesh(new THREE.BoxGeometry(1.52, 1.92, 0.12), this.mats.goldGlow); sFrame.position.y = 2.02;
+    const scrollTex = createCakeScrollTexture();
+    const sFace = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 1.78), new THREE.MeshBasicMaterial({ map: scrollTex }));
+    sFace.position.set(0, 2.02, 0.07);
+    const sBack = sFace.clone(); sBack.position.z = -0.07; sBack.rotation.y = Math.PI;
+    const sGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffe49e, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }));
+    sGlow.scale.set(2.4, 2.6, 1); sGlow.position.set(0, 2.05, 0.12);
+    const sHit = new THREE.Mesh(new THREE.BoxGeometry(2.1, 3.0, 1.8), new THREE.MeshBasicMaterial({ visible: false }));
+    sHit.position.y = 1.5; sHit.userData.interactId = 'cake-scroll';
+    scrollGrp.add(sPed, sRim, sFrame, sFace, sBack, sGlow, sHit);
+    rotunda.add(scrollGrp);
+    this.circleColliders.push({ x: 3.55, z: -90.4, r: 0.95 });
+    this.interactables.push({
+      id: 'cake-scroll',
+      titleAr: 'ورقة الحكمة بجانب التورتة',
+      badgeAr: '📜 اضغط لقراءة ورقة الحكمة بجانب التورتة',
+      mesh: sHit,
+      worldPos: new THREE.Vector3(3.55, 1.6, -90.4),
+      radius: 8.5,
+    });
+
     this.louvreInteriorGroup.add(rotunda);
   }
 
@@ -2275,6 +2775,7 @@ export class LouvreParisWorld3D {
   buildWeatherParticles() {
     const count = this.isMobile ? 28 : 56;
     this.leafInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.14, 0.14), new THREE.MeshBasicMaterial({ color: 0xe4be6c, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }), count);
+    this.leafInst.visible = this.qualityMode !== 'eco';
     this.leafDummy = new THREE.Object3D();
     for (let i = 0; i < count; i++) this.fallingLeaves.push({ x: (Math.random() - 0.5) * 34, y: 1 + Math.random() * 14, z: (Math.random() - 0.5) * 60, spd: 0.38 + Math.random() * 0.55, ph: Math.random() * Math.PI * 2 });
     this.scene.add(this.leafInst);
@@ -2496,7 +2997,7 @@ export class LouvreParisWorld3D {
   }
 
   teleportToWaypoint(idx, triggerExplain = true) {
-    this.stopDroneTour(); this.stopBoulevardCabRide(); if (this.drivingBmw) this.exitBmwDrive();
+    this.stopDroneTour(); this.stopBoulevardCabRide(); if (this.drivingBmw) this.exitBmwDrive(); if (this.ridingTrain) this.exitParisTrainRide(false);
     this.inHouseUpperFloor = false; this.playerFloorY = 0;
     const safeIdx = Math.max(0, Math.min(STORY_WAYPOINTS.length - 1, idx));
     const wp = STORY_WAYPOINTS[safeIdx]; if (!wp) return;
@@ -2541,18 +3042,24 @@ export class LouvreParisWorld3D {
   }
 
   getMiniMapTelemetry() {
-    const px = this.drivingBmw ? this.bmwPos.x : this.playerPos.x;
-    const pz = this.drivingBmw ? this.bmwPos.z : this.playerPos.z;
-    const gx = this.drivingBmw ? this.bmwPos.x : this.guidePos.x;
-    const gz = this.drivingBmw ? this.bmwPos.z : this.guidePos.z;
-    const yaw = this.drivingBmw ? this.bmwYaw - Math.PI : this.playerYaw;
+    const px = this.drivingBmw ? this.bmwPos.x : this.ridingTrain ? 3.35 : this.playerPos.x;
+    const pz = this.drivingBmw ? this.bmwPos.z : this.ridingTrain ? this.trainZ : this.playerPos.z;
+    const gx = this.drivingBmw ? this.bmwPos.x : this.ridingTrain ? 3.35 : this.guidePos.x;
+    const gz = this.drivingBmw ? this.bmwPos.z : this.ridingTrain ? this.trainZ : this.guidePos.z;
+    const yaw = this.drivingBmw ? this.bmwYaw - Math.PI : this.ridingTrain ? (this.trainDir < 0 ? 0 : Math.PI) : this.playerYaw;
     const distToLouvre = Math.max(0, Math.round(pz - 7));
     const deg = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
     const headingAr = deg < 45 || deg >= 315 ? 'شمال • نحو اللوفر' : deg < 135 ? 'شرق • جاليري باريس' : deg < 225 ? 'جنوب • قوس النصر' : 'غرب • برج إيفل';
+    const bmwKmh = Math.round(Math.abs(this.bmwSpeed) * 3.6);
+    const bmwGear = Math.abs(this.bmwSpeed) < 0.35 ? 'P' : this.bmwSpeed < 0 ? 'R' : 'D';
     return {
       px, pz, yaw, gx, gz, guideType: this.activeGuideType,
       seals: this.hiddenSeals, distToLouvre, headingAr, weather: this.weatherMode,
-      guidePhase: this.guidePhase, drivingBmw: this.drivingBmw, bmwKmh: Math.round(Math.abs(this.bmwSpeed) * 3.6),
+      guidePhase: this.guidePhase,
+      drivingBmw: this.drivingBmw, bmwKmh, bmwGear,
+      bmwSteerDeg: Math.round(-this.bmwSteer * 240),
+      bmwSportMode: this.bmwSportMode, bmwCameraMode: this.bmwCameraMode,
+      ridingTrain: this.ridingTrain, trainKmh: Math.round(Math.abs(this.trainSpeed) * 3.6),
       inHouseUpperFloor: this.inHouseUpperFloor,
     };
   }
@@ -2638,13 +3145,15 @@ export class LouvreParisWorld3D {
       if (this.fpsHistory.length === 3 && this.avgFps < 32) {
         if (this.watchdogLevel === 0) {
           this.watchdogLevel = 1;
-          this.qualityMode = 'smooth60';
-          this.watchdogDpr = Math.max(0.9, this.watchdogDpr - 0.2);
+          if (this.qualityMode === 'ultra') this.qualityMode = 'smooth60';
+          else if (this.qualityMode === 'smooth60') this.qualityMode = 'eco';
+          this.watchdogDpr = Math.max(0.85, this.watchdogDpr - 0.15);
           this.applyQualitySettings();
           this.fpsHistory.length = 0;
         } else if (this.watchdogLevel === 1) {
           this.watchdogLevel = 2;
-          this.watchdogDpr = 0.9;
+          this.qualityMode = 'eco';
+          this.watchdogDpr = 0.85;
           this.applyQualitySettings();
           if (this.leafInst) this.leafInst.visible = false;
           this.fpsHistory.length = 0;
@@ -2732,9 +3241,126 @@ export class LouvreParisWorld3D {
       }
     }
 
-    // ---- 2. GTA-STYLE DRIVABLE HERO BMW WITH PASSENGER GUIDE! ----
-    if (this.drivingBmw && this.bmwRoot && !this.portalPaused) {
-      let throttle = this.moveInput.forward, steerIn = this.moveInput.strafe;
+    // ---- 1B. PARIS EXPRESS TRAIN ON STEEL RAILS (AUTONOMOUS SHUTTLE OR DIRECT EXPRESS RIDE!) ----
+    if (this.trainRoot && isOutdoor) {
+      if (this.ridingTrain && !this.portalPaused) {
+        const rem = Math.abs(this.trainTargetZ - this.trainZ);
+        const targetSpd = rem > 36 ? 26.5 : Math.max(4.5, (rem / 36) * 26.5);
+        this.trainSpeed += (targetSpd - this.trainSpeed) * Math.min(1, 3.2 * dt);
+        const step = Math.min(rem, this.trainSpeed * dt);
+        this.trainZ += this.trainDir * step;
+        this.trainRoot.position.z = this.trainZ;
+        this.trainClackAccum += step;
+        if (this.trainClackAccum > 14 && this.callbacks.onTrainClack) {
+          this.trainClackAccum = 0; this.callbacks.onTrainClack();
+        }
+        // Scenic panoramic camera riding cleanly with the Paris Express Train!
+        const camZ = this.trainZ - this.trainDir * 11.5;
+        const lookZ = this.trainZ + this.trainDir * 24;
+        this.camera.position.lerp(_TMP_V1.set(0.6, 3.65, camZ), 1 - Math.exp(-6.5 * dt));
+        this.camera.lookAt(2.4, 2.0, lookZ);
+        this.playerPos.set(3.35, 1.68, this.trainZ);
+        this.guidePos.set(3.35, 0, this.trainZ);
+        if (rem < 0.8) this.exitParisTrainRide(true);
+      } else {
+        if (this.trainWaitTimer > 0) {
+          this.trainWaitTimer -= dt;
+          this.trainSpeed *= Math.max(0, 1 - 4 * dt);
+        } else {
+          const destZ = this.trainDir < 0 ? 28 : 372;
+          const rem = Math.abs(destZ - this.trainZ);
+          const wantSpd = rem > 28 ? 15.0 : Math.max(2.5, (rem / 28) * 15.0);
+          this.trainSpeed += (wantSpd - this.trainSpeed) * Math.min(1, 2.4 * dt);
+          this.trainZ += this.trainDir * Math.min(rem, this.trainSpeed * dt);
+          this.trainRoot.position.z = this.trainZ;
+          if (rem < 0.6) { this.trainDir *= -1; this.trainWaitTimer = 4.2; this.trainSpeed = 0; }
+        }
+      }
+    }
+
+    // ---- 1C. FLYING SKY-BANNER AIRPLANES & LOUVRE FIREWORK ROCKETS ----
+    if (isOutdoor) {
+      for (let i = 0; i < this.skyPlanes.length; i++) {
+        const sp = this.skyPlanes[i];
+        const ang = t * sp.speed + sp.phase;
+        const px = sp.cx + Math.cos(ang) * sp.rx;
+        const pz = sp.cz + Math.sin(ang) * sp.rz;
+        const vx = -Math.sin(ang) * sp.rx;
+        const vz = Math.cos(ang) * sp.rz;
+        sp.rig.position.set(px, sp.y + Math.sin(t * 0.9 + i) * 1.4, pz);
+        sp.rig.rotation.y = Math.atan2(vx, vz);
+        sp.rig.rotation.z = -0.12;
+        sp.prop.rotation.z += dt * 36;
+        // Subtle cloth wave on the towed Arabic sky banner
+        const bPos = sp.bannerMesh.geometry.attributes.position.array;
+        const bBase = sp.bannerBasePos;
+        for (let k = 0; k < bPos.length; k += 3) {
+          const u = (bBase[k] + 15) / 30;
+          bPos[k + 2] = Math.sin(t * 4.5 + u * 6.5 + i) * (0.28 + u * 0.55);
+        }
+        sp.bannerMesh.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // Louvre Sky Rockets + Multi-Color Firework Bursts
+      this.rocketSpawnTimer -= dt;
+      if (this.rocketSpawnTimer <= 0) {
+        this.spawnSingleLouvreRocket();
+        if (this.rocketBarrageQueue > 0) {
+          this.rocketBarrageQueue--;
+          this.rocketSpawnTimer = 0.28;
+        } else {
+          this.rocketSpawnTimer = 3.2 + Math.random() * 2.2;
+        }
+      }
+      if (this.rocketStreakPoints && this.rocketBurstPoints) {
+        const rArr = this.rocketStreakPoints.geometry.attributes.position.array;
+        const rcArr = this.rocketStreakPoints.geometry.attributes.color.array;
+        for (let i = 0; i < this.skyRockets.length; i++) {
+          const r = this.skyRockets[i];
+          if (!r.active) { rArr[i * 3 + 1] = -999; continue; }
+          r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.vy -= 4.2 * dt;
+          rArr[i * 3] = r.x; rArr[i * 3 + 1] = r.y; rArr[i * 3 + 2] = r.z;
+          rcArr[i * 3] = r.color.r; rcArr[i * 3 + 1] = r.color.g; rcArr[i * 3 + 2] = r.color.b;
+          if (r.y >= r.burstY || r.vy <= 2) {
+            r.active = false; rArr[i * 3 + 1] = -999;
+            this.explodeLouvreRocket(r);
+          }
+        }
+        this.rocketStreakPoints.geometry.attributes.position.needsUpdate = true;
+        this.rocketStreakPoints.geometry.attributes.color.needsUpdate = true;
+
+        const bArr = this.rocketBurstPoints.geometry.attributes.position.array;
+        const bcArr = this.rocketBurstPoints.geometry.attributes.color.array;
+        for (let i = 0; i < this.rocketBurstParticles.length; i++) {
+          const p = this.rocketBurstParticles[i];
+          if (!p.active) { bArr[i * 3 + 1] = -999; continue; }
+          p.life += dt;
+          if (p.life >= p.maxLife) { p.active = false; bArr[i * 3 + 1] = -999; continue; }
+          p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+          p.vy -= 5.8 * dt; p.vx *= 0.985; p.vz *= 0.985;
+          const fade = Math.max(0, 1 - p.life / p.maxLife);
+          bArr[i * 3] = p.x; bArr[i * 3 + 1] = p.y; bArr[i * 3 + 2] = p.z;
+          bcArr[i * 3] = p.r * fade; bcArr[i * 3 + 1] = p.g * fade; bcArr[i * 3 + 2] = p.b * fade;
+        }
+        this.rocketBurstPoints.geometry.attributes.position.needsUpdate = true;
+        this.rocketBurstPoints.geometry.attributes.color.needsUpdate = true;
+      }
+    }
+
+    if (this.destinationBeacon) {
+      this.destinationBeacon.visible = this.beaconEnabled && (isOutdoor || this.playerPos.z < -6);
+      if (this.destinationBeacon.visible) {
+        this.destinationBeacon.position.set(0, isOutdoor ? 41 : 5, isOutdoor ? 7.0 : -93);
+        this.destinationBeacon.material.opacity = (isOutdoor ? 0.2 : 0.14) + Math.sin(t * 2.4) * 0.06;
+      }
+    }
+
+    // ---- 2. GTA-STYLE DRIVABLE HERO BMW WITH INTERACTIVE STEERING WHEEL, GAS/BRAKE PEDALS & PASSENGER GUIDE! ----
+    if (this.ridingTrain && !this.portalPaused) {
+      // Camera & position already driven by Paris Express Train above!
+    } else if (this.drivingBmw && this.bmwRoot && !this.portalPaused) {
+      let throttle = this.moveInput.forward + this.bmwPedalThrottle;
+      let steerIn = this.moveInput.strafe + this.bmwWheelSteer;
       if (this.keys.KeyW || this.keys.ArrowUp) throttle += 1;
       if (this.keys.KeyS || this.keys.ArrowDown) throttle -= 1;
       if (this.keys.KeyD || this.keys.ArrowRight) steerIn += 1;
@@ -2743,14 +3369,17 @@ export class LouvreParisWorld3D {
       steerIn = Math.max(-1, Math.min(1, steerIn));
 
       const brakeKey = this.keys.Space;
-      this.bmwBraking = brakeKey || (throttle < -0.1 && this.bmwSpeed > 1.5);
+      const maxForward = this.bmwSportMode ? 48 : 34;
+      const accelRate = this.bmwSportMode ? 25.0 : 18.5;
+      this.bmwBraking = brakeKey || (this.bmwPedalBrake && this.bmwSpeed > 0.8) || (throttle < -0.1 && this.bmwSpeed > 1.5);
       if (brakeKey) this.bmwSpeed *= Math.max(0, 1 - 6.5 * dt);
-      else if (Math.abs(throttle) > 0.05) this.bmwSpeed = Math.max(-10, Math.min(34, this.bmwSpeed + throttle * (throttle > 0 ? 18.5 : 14.0) * dt));
+      else if (this.bmwPedalBrake && this.bmwSpeed > 1.2) this.bmwSpeed = Math.max(0, this.bmwSpeed - 26.0 * dt);
+      else if (Math.abs(throttle) > 0.05) this.bmwSpeed = Math.max(-12, Math.min(maxForward, this.bmwSpeed + throttle * (throttle > 0 ? accelRate : 14.5) * dt));
       else { this.bmwSpeed *= Math.max(0, 1 - 1.9 * dt); if (Math.abs(this.bmwSpeed) < 0.08) this.bmwSpeed = 0; }
 
-      const steerFactor = Math.min(1, Math.abs(this.bmwSpeed) / 3.5);
-      this.bmwSteer += (-steerIn * 0.45 - this.bmwSteer) * Math.min(1, 8 * dt);
-      this.bmwYaw += this.bmwSteer * (this.bmwSpeed >= 0 ? 1 : -1) * steerFactor * 2.4 * dt;
+      const steerFactor = Math.min(1, Math.abs(this.bmwSpeed) / 3.0);
+      this.bmwSteer += (-steerIn * 0.48 - this.bmwSteer) * Math.min(1, 8.5 * dt);
+      this.bmwYaw += this.bmwSteer * (this.bmwSpeed >= 0 ? 1 : -1) * steerFactor * 2.5 * dt;
 
       this.bmwPos.x = Math.max(-22.2, Math.min(22.2, this.bmwPos.x + Math.sin(this.bmwYaw) * this.bmwSpeed * dt));
       this.bmwPos.z = Math.max(20.0, Math.min(426.0, this.bmwPos.z + Math.cos(this.bmwYaw) * this.bmwSpeed * dt));
@@ -2758,12 +3387,20 @@ export class LouvreParisWorld3D {
       this.bmwRoot.position.copy(this.bmwPos);
       this.bmwRoot.rotation.y = this.bmwYaw;
       this.bmwBrakeMats.forEach((m) => { m.emissiveIntensity = this.bmwBraking ? 4.8 : 2.3; });
-      if (Math.abs(this.bmwSpeed) > 0.1) { const wSpin = this.bmwSpeed * dt * 2.4; for (const w of this.bmwWheels) w.rotation.x += wSpin; }
 
-      const desiredCamX = this.bmwPos.x - Math.sin(this.bmwYaw) * 7.2;
-      const desiredCamZ = this.bmwPos.z - Math.cos(this.bmwYaw) * 7.2;
-      this.camera.position.lerp(this._tmpLook.set(desiredCamX, 2.85, desiredCamZ), 1 - Math.exp(-7.5 * dt));
-      this.camera.lookAt(this.bmwPos.x + Math.sin(this.bmwYaw) * 6, 1.32, this.bmwPos.z + Math.cos(this.bmwYaw) * 6);
+      if (this.bmwCameraMode === 'cockpit') {
+        // First-Person Driver Seat View looking right over the BMW hood & glowing BMW Roundel!
+        const sinY = Math.sin(this.bmwYaw), cosY = Math.cos(this.bmwYaw);
+        const eyeX = this.bmwPos.x - cosY * 0.42 - sinY * 0.15;
+        const eyeZ = this.bmwPos.z + sinY * 0.42 - cosY * 0.15;
+        this.camera.position.lerp(_TMP_V1.set(eyeX, 1.32, eyeZ), 1 - Math.exp(-12 * dt));
+        this.camera.lookAt(eyeX + sinY * 14, 1.18, eyeZ + cosY * 14);
+      } else {
+        const desiredCamX = this.bmwPos.x - Math.sin(this.bmwYaw) * 7.2;
+        const desiredCamZ = this.bmwPos.z - Math.cos(this.bmwYaw) * 7.2;
+        this.camera.position.lerp(this._tmpLook.set(desiredCamX, 2.85, desiredCamZ), 1 - Math.exp(-7.5 * dt));
+        this.camera.lookAt(this.bmwPos.x + Math.sin(this.bmwYaw) * 6, 1.32, this.bmwPos.z + Math.cos(this.bmwYaw) * 6);
+      }
       this.playerPos.set(this.bmwPos.x, 1.68, this.bmwPos.z);
 
       // Update live station while driving so passenger guide always knows where you are!

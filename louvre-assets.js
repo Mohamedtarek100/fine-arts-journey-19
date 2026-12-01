@@ -525,3 +525,197 @@ export function createPawPrintTexture() {
   [[36, 48], [54, 34], [74, 34], [92, 48]].forEach(([x, y]) => { ctx.beginPath(); ctx.ellipse(x, y, 9, 12, 0, 0, Math.PI * 2); ctx.fill(); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+
+/* ==================== AUTHENTIC METALLIC BMW ROUNDEL EMBLEM TEXTURE ==================== */
+export function createBmwRoundelTexture() {
+  const { c, ctx } = makeCanvas(512, 512);
+  const cx = 256, cy = 256;
+  ctx.clearRect(0, 0, 512, 512);
+
+  // Outer metallic chrome bezel
+  const rimGrad = ctx.createLinearGradient(40, 40, 472, 472);
+  rimGrad.addColorStop(0, '#ffffff');
+  rimGrad.addColorStop(0.35, '#cfd8e4');
+  rimGrad.addColorStop(0.7, '#707a88');
+  rimGrad.addColorStop(1, '#eef3f9');
+  ctx.fillStyle = rimGrad;
+  ctx.beginPath(); ctx.arc(cx, cy, 248, 0, Math.PI * 2); ctx.fill();
+
+  // Glossy black outer ring
+  ctx.fillStyle = '#0c0e12';
+  ctx.beginPath(); ctx.arc(cx, cy, 232, 0, Math.PI * 2); ctx.fill();
+
+  // Inner metallic ring around blue/white quadrants
+  ctx.fillStyle = rimGrad;
+  ctx.beginPath(); ctx.arc(cx, cy, 152, 0, Math.PI * 2); ctx.fill();
+
+  // Iconic Bavarian Blue (#1c69d4) & Pure White Quadrants
+  const innerR = 140;
+  // Top-left & Bottom-right: BMW Blue
+  ctx.fillStyle = '#1c69d4';
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, innerR, Math.PI, Math.PI * 1.5); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, innerR, 0, Math.PI * 0.5); ctx.closePath(); ctx.fill();
+  // Top-right & Bottom-left: Pure White
+  ctx.fillStyle = '#f8fbff';
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, innerR, Math.PI * 1.5, Math.PI * 2); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, innerR, Math.PI * 0.5, Math.PI); ctx.closePath(); ctx.fill();
+
+  // Crisp metallic cross divider
+  ctx.strokeStyle = '#d4dce8'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(cx - innerR, cy); ctx.lineTo(cx + innerR, cy); ctx.moveTo(cx, cy - innerR); ctx.lineTo(cx, cy + innerR); ctx.stroke();
+
+  // Authentic curved "B   M   W" lettering along top black ring
+  ctx.save();
+  ctx.fillStyle = '#f2f6fc';
+  ctx.font = 'bold 58px Arial, Helvetica, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const letters = [
+    { ch: 'B', ang: -0.78 },
+    { ch: 'M', ang: 0.0 },
+    { ch: 'W', ang: 0.78 },
+  ];
+  letters.forEach(({ ch, ang }) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    ctx.fillText(ch, 0, -191);
+    ctx.restore();
+  });
+  ctx.restore();
+
+  // Subtle curved clearcoat enamel reflection across top half
+  const sheen = ctx.createLinearGradient(120, 40, 320, 290);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.42)');
+  sheen.addColorStop(0.55, 'rgba(255,255,255,0.08)');
+  sheen.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sheen;
+  ctx.beginPath(); ctx.ellipse(cx - 24, cy - 86, 155, 88, -0.25, 0, Math.PI * 2); ctx.fill();
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/* ==================== FLYING AIRPLANE TOWED SKY BANNER TEXTURE ==================== */
+export function createSkyBannerTexture(mainAr, subAr = 'HEY • PARIS & LOUVRE 3D', bgHex = '#151226') {
+  const { c, ctx } = makeCanvas(1024, 256);
+  const g = ctx.createLinearGradient(0, 0, 1024, 256);
+  g.addColorStop(0, bgHex);
+  g.addColorStop(0.5, '#2b1938');
+  g.addColorStop(1, bgHex);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 256);
+
+  // Double gold festival trim border
+  ctx.strokeStyle = '#f5cb6c'; ctx.lineWidth = 10; ctx.strokeRect(10, 10, 1004, 236);
+  ctx.strokeStyle = 'rgba(255, 240, 194, 0.55)'; ctx.lineWidth = 3; ctx.strokeRect(24, 24, 976, 208);
+
+  // Subtle vertical cloth weave shading
+  for (let x = 0; x < 1024; x += 48) {
+    ctx.fillStyle = (x / 48) % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(x, 16, 24, 224);
+  }
+
+  ctx.textAlign = 'center'; ctx.direction = 'rtl';
+  ctx.shadowColor = 'rgba(245, 203, 108, 0.55)'; ctx.shadowBlur = 14;
+  ctx.fillStyle = '#fff5d8';
+  ctx.font = 'bold 54px Amiri, Georgia, serif';
+  ctx.fillText(mainAr, 512, 128);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#f5cb6c';
+  ctx.font = '700 28px Cairo, sans-serif';
+  ctx.fillText(`✦  ${subAr}  ✦`, 512, 198);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/* ==================== PARIS EXPRESS / TGV ROYAL TRAIN LIVERY TEXTURE ==================== */
+export function createTrainLiveryTexture() {
+  const { c, ctx } = makeCanvas(1024, 256);
+  // Satin metallic pearl-silver upper body
+  const bodyG = ctx.createLinearGradient(0, 0, 0, 256);
+  bodyG.addColorStop(0, '#dce2eb');
+  bodyG.addColorStop(0.54, '#eef2f7');
+  bodyG.addColorStop(0.56, '#15274a');
+  bodyG.addColorStop(1, '#0d1a33');
+  ctx.fillStyle = bodyG; ctx.fillRect(0, 0, 1024, 256);
+
+  // Luxury gold accent speed stripe
+  ctx.fillStyle = '#e5bd62'; ctx.fillRect(0, 134, 1024, 14);
+  ctx.fillStyle = '#8b1e2d'; ctx.fillRect(0, 148, 1024, 7);
+
+  // Dark tinted panoramic passenger windows with warm lit cabin glow
+  ctx.fillStyle = '#111622'; ctx.fillRect(28, 34, 968, 86);
+  for (let i = 0; i < 6; i++) {
+    const wx = 46 + i * 158;
+    const wg = ctx.createLinearGradient(wx, 42, wx, 112);
+    wg.addColorStop(0, '#ffe4a6');
+    wg.addColorStop(0.55, '#d6a452');
+    wg.addColorStop(1, '#3d2a1b');
+    ctx.fillStyle = wg;
+    ctx.beginPath(); ctx.roundRect(wx, 42, 132, 70, 10); ctx.fill();
+    ctx.strokeStyle = '#9aa8bc'; ctx.lineWidth = 3; ctx.stroke();
+  }
+
+  // Crisp gold Paris Express typography along navy lower skirt
+  ctx.textAlign = 'center'; ctx.direction = 'ltr';
+  ctx.fillStyle = '#f6df9e'; ctx.font = '700 28px Cinzel, Georgia, serif';
+  ctx.fillText('PARIS EXPRESS  •  CHAMPS-ÉLYSÉES  ⇄  MUSÉE DU LOUVRE', 512, 206);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/* ==================== ROYAL WISDOM SCROLL BESIDE 3D BIRTHDAY CAKE ==================== */
+export function createCakeScrollTexture() {
+  const { c, ctx } = makeCanvas(640, 820);
+  const g = ctx.createLinearGradient(0, 0, 0, 820);
+  g.addColorStop(0, '#fbf1d7'); g.addColorStop(0.5, '#f2e0ba'); g.addColorStop(1, '#e1c592');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 640, 820);
+
+  ctx.strokeStyle = '#9e7226'; ctx.lineWidth = 10; ctx.strokeRect(24, 24, 592, 772);
+  ctx.strokeStyle = 'rgba(158, 114, 38, 0.5)'; ctx.lineWidth = 3; ctx.strokeRect(42, 42, 556, 736);
+
+  ctx.textAlign = 'center';
+  ctx.direction = 'ltr'; ctx.fillStyle = '#8b611e'; ctx.font = '700 20px Cinzel, Georgia, serif';
+  ctx.fillText('MUSÉE DU LOUVRE  •  19TH BIRTHDAY WISDOM', 320, 102);
+
+  ctx.direction = 'rtl';
+  ctx.fillStyle = '#7e212b'; ctx.font = '700 32px Cairo, sans-serif';
+  ctx.fillText('✦ ورقة للقلب بجانب التورتة ✦', 320, 178);
+
+  // Golden ornament divider
+  ctx.strokeStyle = '#c4963c'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(150, 212); ctx.lineTo(490, 212); ctx.stroke();
+
+  // EXACT USER QUOTE wrapped crisply across 4 balanced lines
+  ctx.fillStyle = '#1b1107';
+  ctx.font = '700 46px Amiri, Georgia, serif';
+  ctx.fillText('«ثانوية عامة', 320, 312);
+  ctx.fillText('ما هي إلا وسيلة', 320, 384);
+  ctx.fillText('من ضمن 1000 وسيلة', 320, 456);
+  ctx.fillText('لتحقيق الهدف»', 320, 528);
+
+  ctx.strokeStyle = '#c4963c'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(180, 578); ctx.lineTo(460, 578); ctx.stroke();
+
+  ctx.fillStyle = '#5a3d18'; ctx.font = '600 24px Cairo, sans-serif';
+  ctx.fillText('فاطمئني واصنعي طريقكِ كل يوم بفرح ✦', 320, 628);
+
+  // Crimson & Gold HEY Wax Seal
+  ctx.fillStyle = '#9c232d'; ctx.beginPath(); ctx.arc(320, 718, 42, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#e7c164'; ctx.lineWidth = 5; ctx.stroke();
+  ctx.direction = 'ltr'; ctx.fillStyle = '#fbf0cf'; ctx.font = '700 22px Cinzel, serif'; ctx.fillText('HEY', 320, 726);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}

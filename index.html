@@ -29,7 +29,7 @@
     href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700&family=Cinzel:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./louvre.css?v=291" />
+  <link rel="stylesheet" href="./louvre.css?v=30" />
 </head>
 <body class="portal-open gate-locked">
   <!-- Lightweight Gold HEY Curtain Preloader -->
@@ -69,15 +69,89 @@
     <button id="cinema-exit-btn" class="btn-royal-ghost" type="button">✕ العودة للتحكم</button>
   </div>
 
-  <!-- Live BMW Driving Cockpit HUD Bar (appears when driving Hero BMW) -->
-  <div id="bmw-drive-bar" class="bmw-drive-bar" aria-hidden="true">
-    <div class="bmw-speedo">
-      <strong id="bmw-speed-val">0</strong>
-      <span>كم/س • BMW</span>
+  <!-- Live Interactive BMW Driving Cockpit HUD (Steering Wheel + Gas/Brake Pedals + Cluster) -->
+  <div id="bmw-cockpit-hud" class="bmw-cockpit-hud" aria-hidden="true">
+    <div class="bmw-top-cluster">
+      <div class="bmw-speedo">
+        <span id="bmw-gear-val" class="bmw-gear">P</span>
+        <strong id="bmw-speed-val">0</strong>
+        <span>كم/س • BMW</span>
+      </div>
+      <div class="bmw-cluster-actions">
+        <button id="bmw-sport-btn" class="btn-royal-ghost compact-hud" type="button" aria-pressed="false">⚡ سبورت</button>
+        <button id="bmw-cam-btn" class="btn-royal-ghost compact-hud" type="button">🎥 كاميرا</button>
+        <button id="bmw-paint-btn" class="btn-royal-ghost compact-hud" type="button">🎨 لون</button>
+        <button id="bmw-horn-btn" class="btn-royal-ghost compact-hud" type="button">📣 بوق</button>
+        <button id="bmw-exit-btn" class="btn-royal-gold compact" type="button">🚶 انزل من BMW</button>
+      </div>
     </div>
-    <button id="bmw-paint-btn" class="btn-royal-ghost" type="button">🎨 لون السيارة</button>
-    <button id="bmw-horn-btn" class="btn-royal-ghost" type="button">📣 بوق</button>
-    <button id="bmw-exit-btn" class="btn-royal-gold compact" type="button">🚶 انزل من BMW</button>
+
+    <div class="bmw-wheel-zone" aria-label="دريكسيون قيادة BMW">
+      <div class="bmw-steer-row">
+        <button id="bmw-steer-left" class="bmw-steer-arrow" type="button" aria-label="لف يسار">◀</button>
+        <div id="bmw-wheel-ctrl" class="bmw-wheel-ctrl" role="slider" aria-label="دريكسيون BMW" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+          <svg id="bmw-wheel-svg" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="bwRim" x1="15" y1="15" x2="165" y2="165" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#3c4352" />
+                <stop offset="50%" stop-color="#141820" />
+                <stop offset="100%" stop-color="#2b313e" />
+              </linearGradient>
+              <linearGradient id="bwSpoke" x1="20" y1="80" x2="160" y2="120" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#d8e1ed" />
+                <stop offset="50%" stop-color="#7c8799" />
+                <stop offset="100%" stop-color="#e5ecf5" />
+              </linearGradient>
+            </defs>
+            <!-- Outer Sport Leather Rim -->
+            <circle cx="90" cy="90" r="76" stroke="url(#bwRim)" stroke-width="18" />
+            <circle cx="90" cy="90" r="84" stroke="rgba(220,232,248,0.28)" stroke-width="1.5" />
+            <!-- Red M-Sport 12-o'clock Center Stripe -->
+            <path d="M84 6 L96 6 L95 22 L85 22 Z" fill="#e62b38" />
+            <!-- 3 Metallic BMW M-Sport Spokes -->
+            <path d="M22 84 L66 84 L66 98 L22 98 Z" fill="url(#bwSpoke)" />
+            <path d="M114 84 L158 84 L158 98 L114 98 Z" fill="url(#bwSpoke)" />
+            <path d="M81 114 L99 114 L95 162 L85 162 Z" fill="url(#bwSpoke)" />
+            <!-- Center Hub + Authentic BMW Blue & White Roundel -->
+            <circle cx="90" cy="90" r="28" fill="#12151c" stroke="#aeb9c9" stroke-width="2.5" />
+            <circle cx="90" cy="90" r="19" fill="#090b0f" stroke="#d8e2ef" stroke-width="2" />
+            <path d="M90 90 L90 77 A13 13 0 0 0 77 90 Z" fill="#1c69d4" />
+            <path d="M90 90 L103 90 A13 13 0 0 1 90 103 Z" fill="#1c69d4" />
+            <path d="M90 90 L103 90 A13 13 0 0 0 90 77 Z" fill="#f7fbff" />
+            <path d="M90 90 L77 90 A13 13 0 0 0 90 103 Z" fill="#f7fbff" />
+            <text x="90" y="75.5" text-anchor="middle" fill="#eef4fc" font-family="Arial, sans-serif" font-size="5.5" font-weight="700">M</text>
+            <text x="77" y="81" text-anchor="middle" fill="#eef4fc" font-family="Arial, sans-serif" font-size="5" font-weight="700">B</text>
+            <text x="103" y="81" text-anchor="middle" fill="#eef4fc" font-family="Arial, sans-serif" font-size="5" font-weight="700">W</text>
+          </svg>
+        </div>
+        <button id="bmw-steer-right" class="bmw-steer-arrow" type="button" aria-label="لف يمين">▶</button>
+      </div>
+      <span class="bmw-ctrl-hint">حرّك الدريكسيون أو A / D</span>
+    </div>
+
+    <div class="bmw-pedals-zone" aria-label="دواسات البنزين والفرامل">
+      <button id="bmw-brake-pedal" class="bmw-pedal brake" type="button" aria-label="فرامل ورجوع للخلف">
+        <span class="pedal-ribs"></span>
+        <strong>فرامل</strong>
+        <small>رجوع • S</small>
+      </button>
+      <button id="bmw-gas-pedal" class="bmw-pedal gas" type="button" aria-label="دواسة البنزين">
+        <span class="pedal-ribs"></span>
+        <strong>بنزين</strong>
+        <small>انطلاق • W</small>
+      </button>
+    </div>
+  </div>
+
+  <!-- Live Paris Express Train Ride HUD Bar -->
+  <div id="train-ride-bar" class="train-ride-bar" aria-hidden="true">
+    <div class="train-speedo">
+      <span>🚆 قطار اللوفر السريع</span>
+      <strong id="train-speed-val">0</strong>
+      <small>كم/س</small>
+    </div>
+    <button id="train-horn-btn" class="btn-royal-ghost compact-hud" type="button">📣 صافرة</button>
+    <button id="train-exit-btn" class="btn-royal-gold compact" type="button">🚶 انزل من القطار</button>
   </div>
 
   <!-- ==================== PRIVATE ANIMATED ACCESS CODE GATE («الرحلة») ==================== -->
@@ -228,6 +302,9 @@
       <button id="gt-time-btn" class="hud-pill" type="button" title="تبديل الإضاءة: غروب / نهار / ليل / أتيليه">🌇 غروب</button>
       <button id="gt-zoom-btn" class="hud-pill hide-xs" type="button" aria-pressed="false" title="عدسة تقريب تلسكوبية (مفتاح Z)">🔭 تقريب</button>
       <button id="gt-uv-btn" class="hud-pill hide-xs" type="button" aria-pressed="false" title="عدسة الأسرار UV">🔍 أسرار</button>
+      <button id="gt-train-top-btn" class="hud-pill gold-hl" type="button" title="اركب قطار اللوفر السريع مباشرة إلى المتحف بدون أن تتوه">
+        <span class="lbl-full">🚆 قطار اللوفر</span><span class="lbl-short">🚆</span>
+      </button>
       <button id="gt-map-btn" class="hud-pill gold-hl" type="button" title="خريطة التنقل السريع (12 محطة)">
         <span class="lbl-full">🗺️ الخريطة</span><span class="lbl-short">🗺️ خريطة</span>
       </button>
@@ -246,23 +323,28 @@
   <!-- ==================== PRO LIVE EVENTS, WEATHER & TOOLS MENU ==================== -->
   <div id="pro-tools-tray" class="pro-tools-tray" aria-hidden="true">
     <div class="ptt-row">
-      <p class="ptt-group-title">🎪 أحداث وجولات باريس الحية (525 متر)</p>
-      <button id="gt-bmw-btn" class="ptt-btn gold-hl" type="button">🚗 ركوب وقيادة سيارة BMW في شوارع باريس</button>
-      <button id="gt-house-btn" class="ptt-btn gold-hl" type="button">🏠 دخول منزل باريس والصعود للشرفة العلوية</button>
+      <p class="ptt-group-title">🎪 أحداث ومواصلات باريس الحية (525 متر)</p>
+      <button id="gt-train-btn" class="ptt-btn gold-hl" type="button">🚆 ركوب قطار اللوفر السريع (على القضبان للمتحف مباشرة)</button>
+      <button id="gt-bmw-btn" class="ptt-btn gold-hl" type="button">🚗 ركوب وقيادة سيارة BMW بدريكسيون وبنزين وفرامل</button>
+      <button id="gt-rockets-btn" class="ptt-btn gold-hl" type="button">🚀 إطلاق عرض صواريخ وألعاب نارية فوق اللوفر</button>
+      <button id="gt-planes-btn" class="ptt-btn gold-hl" type="button">✈️ تتبّع طائرات البانر في السماء (الثانوية هي البداية)</button>
+      <button id="gt-house-btn" class="ptt-btn" type="button">🏠 دخول منزل باريس والصعود للشرفة العلوية</button>
       <button id="gt-cab-btn" class="ptt-btn" type="button">🏎️ جولة بوليفارد باريس السريعة حتى اللوفر</button>
-      <button id="gt-lanterns-btn" class="ptt-btn gold-hl" type="button">🏮 إطلاق 19 فانوس أمنيات في سماء باريس</button>
-      <button id="gt-sparkle-btn" class="ptt-btn gold-hl" type="button">✨ عرض أضواء برج إيفل المتلألئ</button>
+      <button id="gt-lanterns-btn" class="ptt-btn" type="button">🏮 إطلاق 19 فانوس أمنيات في سماء باريس</button>
+      <button id="gt-sparkle-btn" class="ptt-btn" type="button">✨ عرض أضواء برج إيفل المتلألئ</button>
       <button id="gt-fountain-btn" class="ptt-btn" type="button">🪙 إلقاء عملة أمنية في نافورة اللوفر</button>
       <button id="gt-drone-btn" class="ptt-btn" type="button">🚁 جولة درون سينمائية فوق مدينة باريس</button>
 
-      <p class="ptt-group-title">🌦️ الطقس وأدوات القيّم الفني</p>
-      <button id="gt-weather-btn" class="ptt-btn" type="button">☀️ طقس باريس: صحو (أوراق ذهبية)</button>
+      <p class="ptt-group-title">🌦️ الطقس والأدوات الاحترافية الجديدة</p>
+      <button id="gt-beacon-btn" class="ptt-btn" type="button" aria-pressed="true">🧭 شعاع إرشاد اللوفر السماوي: مفعّل</button>
+      <button id="gt-quick-snap-btn" class="ptt-btn" type="button">📸 حفظ بطاقة باريس التذكارية فوراً (PNG)</button>
+      <button id="gt-weather-btn" class="ptt-btn" type="button">☀️ طقس باريس: صحو</button>
       <button id="gt-paint-wall-btn" class="ptt-btn" type="button">🎨 مرسم جدار اللوفر وتعليق لوحتك بالـ 3D</button>
       <button id="gt-uv-tray-btn" class="ptt-btn" type="button" aria-pressed="false">🔍 عدسة أسرار اللوحات (UV): متوقفة</button>
       <button id="gt-zoom-tray-btn" class="ptt-btn" type="button" aria-pressed="false">🔭 عدسة التقريب البصري: 1×</button>
       <button id="gt-voice-btn" class="ptt-btn" type="button" aria-pressed="false">🗣️ الدليل الصوتي العربي: متوقف</button>
       <button id="gt-audio-btn" class="ptt-btn" type="button" aria-pressed="false">🔇 موسيقى باريس: متوقفة</button>
-      <button id="gt-quality-btn" class="ptt-btn" type="button">💎 الأداء: سينمائي HDR + ظلال 2K</button>
+      <button id="gt-quality-btn" class="ptt-btn" type="button">🚀 الأداء: خفيف جداً (افتراضي سريع)</button>
       <div id="ptt-perf-readout" class="ptt-perf-readout" aria-live="polite">📊 جاري قياس الأداء المباشر...</div>
       <button id="gt-cinema-btn" class="ptt-btn" type="button">📷 استوديو التصوير والفلاتر السينمائية</button>
       <button id="gt-welcome-btn" class="ptt-btn" type="button">🏛️ دليل تجربة باريس ومتحف اللوفر</button>
@@ -494,6 +576,11 @@
       <h2>🎂 تورتة العام التاسع عشر — كل عامٍ وأنتِ بخير يا يمنى</h2>
       <p id="cm-status" class="cm-status">شمعتا «1» و «9» مضيئتان على تورتة الـ 3D أمامك في القبة.</p>
 
+      <div class="cake-wisdom-parchment">
+        <span>📜 الورقة الموضوعة بجانب التورتة</span>
+        <blockquote>«ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف»</blockquote>
+      </div>
+
       <div class="cm-actions">
         <button id="cm-blow-btn" class="btn-royal-gold" type="button">
           <span id="cm-blow-label">تمنّي أمنية وأطفئي شمعتي 1 و 9 🎂✨</span>
@@ -559,6 +646,22 @@
     </div>
   </div>
 
-  <script type="module" src="./louvre-app.js?v=293"></script>
+  <!-- ==================== MODAL 8: WISDOM PARCHMENT SCROLL BESIDE 3D CAKE ==================== -->
+  <div id="cake-scroll-modal" class="museum-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="museum-modal-card parchment-theme cake-scroll-card">
+      <button class="mm-close" data-close-modal="cake-scroll-modal" type="button" aria-label="إغلاق">✕</button>
+      <span class="mm-kicker">📜 الورقة الذهبية بجانب تورتة الـ 19 • القبة الملكية</span>
+      <h2>رسالة اطمئنان لرحلتكِ القادمة</h2>
+      <blockquote class="mm-man-quote">«ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف»</blockquote>
+      <p class="mm-sub">
+        الطرق إلى النجاح وتحقيق الذات كثيرة ومفتوحة دائماً لمن يمتلك الشغف والإصرار. تذكّري أن قيمتكِ وموهبتكِ أكبر من أي امتحان واحد، وكل يوم جديد يحمل فرصة أجمل لتصنعي حلمكِ بهدوء وفرح.
+      </p>
+      <div class="wm-actions">
+        <button class="btn-royal-gold compact" data-close-modal="cake-scroll-modal" type="button">العودة لقبة التورتة ←</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./louvre-app.js?v=30"></script>
 </body>
 </html>

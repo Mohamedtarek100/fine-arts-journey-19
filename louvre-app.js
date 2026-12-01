@@ -1,10 +1,11 @@
 /**
  * =========================================================================
- *  PHOTOREALISTIC PARIS & MUSÉE DU LOUVRE STORY CONTROLLER (louvre-app.js v28)
+ *  PHOTOREALISTIC PARIS & MUSÉE DU LOUVRE STORY CONTROLLER (louvre-app.js v30)
  *  - Calm, Comfortable Pause-and-Explain Guided Tour w/ Multi-Slide Storytelling
- *  - BMW Passenger Guide Sync: القطة بوبس / أنس حبيب rides beside you & steps out
- *    synced to the closest landmark (including Musée du Louvre arrival)
- *  - Auto-Cinematic Desktop Quality Sync (2K Shadows + HDR Bloom + SMAA)
+ *  - Interactive BMW Driving Cockpit (Steering Wheel, Gas & Brake Pedals, Sport/Cam)
+ *  - Paris Express Train on Steel Rails straight to Musée du Louvre
+ *  - Sky Rockets above Louvre, Flying Banner Airplanes & Cake Wisdom Scroll
+ *  - Lightest Default Performance Mode ('eco') + Watchdog + PWA + Private Gate
  *  - Strict OWASP Zero-HTML-Injection • Zero Exclamation Marks in UI Copy
  *  - Designed & Developed by ENG / Mohamed Tarek • HEY Edition
  * =========================================================================
@@ -12,7 +13,7 @@
 
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=24';
-import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=293';
+import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=30';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
@@ -216,6 +217,32 @@ class LouvreAudio {
       this.ensure();
       this.tone(415, 0.28, 0.2, 'sawtooth');
       this.tone(523, 0.28, 0.18, 'sawtooth');
+    } catch { /* ignore */ }
+  }
+  trainHorn() {
+    try {
+      this.ensure();
+      this.tone(311.13, 0.65, 0.2, 'triangle');
+      this.tone(392.0, 0.68, 0.18, 'triangle');
+      setTimeout(() => {
+        this.tone(311.13, 0.42, 0.17, 'triangle');
+        this.tone(392.0, 0.45, 0.15, 'triangle');
+      }, 280);
+    } catch { /* ignore */ }
+  }
+  trainClack() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    try {
+      this.tone(118, 0.06, 0.09, 'triangle');
+      setTimeout(() => this.tone(92, 0.07, 0.08, 'triangle'), 95);
+    } catch { /* ignore */ }
+  }
+  rocketBoom() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    try {
+      this.tone(96, 0.34, 0.14, 'triangle');
+      setTimeout(() => this.tone(784, 0.36, 0.07, 'sine'), 45);
+      setTimeout(() => this.tone(1175, 0.32, 0.05, 'sine'), 100);
     } catch { /* ignore */ }
   }
   pinTap(step = 0) {
@@ -434,6 +461,7 @@ function bootstrap() {
       tourExploreBtn.classList.remove('panel-hidden');
       const labels = {
         bmw: '🚗 اركب وقُد سيارة BMW',
+        'train-ride': '🚆 اركب قطار اللوفر السريع',
         'house-stairs': '🏠 اصعد لشرفة منزل باريس',
         fountain: '🪙 ألقِ عملة في النافورة',
         childhood: '📜 افتح التحفة 01',
@@ -443,6 +471,7 @@ function bootstrap() {
         'fine-arts': '📜 افتح التحفة 04',
         vault: '💌 افتح صندوق العائلة',
         cake: '🎂 احتفل بتورتة الـ 19',
+        'cake-scroll': '📜 اقرأ الورقة بجانب التورتة',
       };
       tourExploreBtn.textContent = labels[wp.interactId] || '📜 استكشف المحطة';
       tourExploreBtn.dataset.interact = wp.interactId;
@@ -486,6 +515,7 @@ function bootstrap() {
     world.pauseGuidedTour();
     world.stopDroneTour();
     world.stopBoulevardCabRide();
+    if (world.ridingTrain) world.exitParisTrainRide(false);
   };
   const closeModal = (id) => {
     const m = document.getElementById(id);
@@ -500,8 +530,29 @@ function bootstrap() {
 
   // ==================== BUILD 600M PARIS & LOUVRE 3D WORLD ====================
   const preloaderLabel = document.getElementById('preloader-label');
-  const bmwDriveBar = document.getElementById('bmw-drive-bar');
+  const bmwCockpitHud = document.getElementById('bmw-cockpit-hud');
   const bmwSpeedVal = document.getElementById('bmw-speed-val');
+  const bmwGearVal = document.getElementById('bmw-gear-val');
+  const bmwWheelCtrl = document.getElementById('bmw-wheel-ctrl');
+  const bmwWheelSvg = document.getElementById('bmw-wheel-svg');
+  const bmwGasPedal = document.getElementById('bmw-gas-pedal');
+  const bmwBrakePedal = document.getElementById('bmw-brake-pedal');
+  const trainRideBar = document.getElementById('train-ride-bar');
+  const trainSpeedVal = document.getElementById('train-speed-val');
+  let lastRocketAudioAt = 0;
+  let gasPedalHeld = false;
+  let brakePedalHeld = false;
+
+  const resetBmwCockpitInputs = () => {
+    gasPedalHeld = false;
+    brakePedalHeld = false;
+    if (bmwGasPedal) bmwGasPedal.classList.remove('pressed');
+    if (bmwBrakePedal) bmwBrakePedal.classList.remove('pressed');
+    if (bmwWheelSvg) bmwWheelSvg.style.transform = 'rotate(0deg)';
+    if (bmwWheelCtrl) bmwWheelCtrl.setAttribute('aria-valuenow', '0');
+    if (bmwGearVal) bmwGearVal.textContent = 'P';
+    if (bmwSpeedVal) bmwSpeedVal.textContent = '0';
+  };
 
   const world = new LouvreParisWorld3D(canvasEl, SITE_CONFIG, {
     onReady() { window.setTimeout(dismissPreloader, 300); },
@@ -510,15 +561,16 @@ function bootstrap() {
     },
     onBmwDriveChange(active, stopIdx, wp) {
       document.body.classList.toggle('bmw-driving', active);
-      if (bmwDriveBar) bmwDriveBar.setAttribute('aria-hidden', String(!active));
+      if (bmwCockpitHud) bmwCockpitHud.setAttribute('aria-hidden', String(!active));
       const anas = isAnasActive();
       const guideAr = anas ? 'أنس حبيب' : 'القطة بوبس';
       if (active) {
         showToast(
-          `🚗 ${anas ? 'ركب أنس حبيب' : 'ركبت القطة بوبس'} بجانبك داخل سيارة BMW. قُد بهدوء نحو متحف اللوفر عبر WASD أو عصا التحكم، واضغط «انزل من BMW» عند الوصول.`,
-          5400
+          `🚗 ${anas ? 'ركب أنس حبيب' : 'ركبت القطة بوبس'} بجانبك داخل سيارة BMW. تحكّم بالدريكسيون ودواستَي البنزين والفرامل (أو WASD)، واضغط «انزل من BMW» عند الوصول.`,
+          5600
         );
       } else {
+        resetBmwCockpitInputs();
         const targetIdx = typeof stopIdx === 'number' ? stopIdx : world.currentWaypointIdx;
         const stop = wp || STORY_WAYPOINTS[targetIdx] || STORY_WAYPOINTS[0];
         currentSlideIdx = 0;
@@ -529,6 +581,38 @@ function bootstrap() {
           `🚶 نزلت مع ${guideAr} بأمان عند «${stop.labelAr}» ويمكنك الآن استكمال الجولة سيراً على الأقدام.`,
           5200
         );
+      }
+    },
+    onTrainRideChange(active, dest, stopIdx, wp) {
+      document.body.classList.toggle('train-riding', active);
+      if (trainRideBar) trainRideBar.setAttribute('aria-hidden', String(!active));
+      const anas = isAnasActive();
+      const guideAr = anas ? 'أنس حبيب' : 'القطة بوبس';
+      if (active) {
+        const destAr = dest === 'louvre' ? 'ساحة الهرم الزجاجي بمتحف اللوفر مباشرة' : 'محطة الشانزليزيه وقوس النصر';
+        showToast(`🚆 انطلق قطار باريس السريع على القضبان معك ومع ${guideAr} نحو ${destAr}.`, 5200);
+      } else {
+        if (trainSpeedVal) trainSpeedVal.textContent = '0';
+        const targetIdx = typeof stopIdx === 'number' ? stopIdx : world.currentWaypointIdx;
+        const stop = wp || STORY_WAYPOINTS[targetIdx] || STORY_WAYPOINTS[0];
+        currentSlideIdx = 0;
+        catGuideCard.classList.remove('folded');
+        renderTourStoryCard(targetIdx, 'explaining');
+        refreshMapActive(targetIdx);
+        if (dest === 'louvre') {
+          audio.chime();
+          showToast(`🏛️ وصلت بقطار اللوفر السريع مباشرة إلى أمام الهرم الزجاجي مع ${guideAr}. تقدّم للدخول إلى القاعات.`, 5800);
+        } else {
+          showToast(`🚶 نزلت من قطار باريس السريع عند «${stop.labelAr}» ومعك ${guideAr}.`, 4800);
+        }
+      }
+    },
+    onTrainClack() { audio.trainClack(); },
+    onRocketBurst() {
+      const now = performance.now();
+      if (now - lastRocketAudioAt > 2400) {
+        lastRocketAudioAt = now;
+        audio.rocketBoom();
       }
     },
     onWaypointChange(idx, wp) {
@@ -635,6 +719,14 @@ function bootstrap() {
     mctx.fillStyle = 'rgba(232, 194, 104, 0.22)';
     mctx.fillRect(toMX(-8), toMZ(32), toMX(8) - toMX(-8), toMZ(445) - toMZ(32));
 
+    // Paris Express Railway Steel Line straight to Louvre (x=+3.35, z=24..382)
+    mctx.strokeStyle = 'rgba(142, 224, 255, 0.72)';
+    mctx.lineWidth = 1.4;
+    mctx.beginPath();
+    mctx.moveTo(toMX(3.35), toMZ(24));
+    mctx.lineTo(toMX(3.35), toMZ(382));
+    mctx.stroke();
+
     // Mall (East z=290) & Police (West z=170) markers
     mctx.fillStyle = 'rgba(238, 210, 138, 0.55)';
     mctx.fillRect(toMX(26), toMZ(268), 11, 14);
@@ -652,15 +744,16 @@ function bootstrap() {
     mctx.beginPath(); mctx.arc(toMX(0), toMZ(-93), 6, 0, Math.PI * 2); mctx.fillStyle = 'rgba(232, 194, 104, 0.4)'; mctx.fill();
 
     const tel = world.getMiniMapTelemetry();
-    if (bmwSpeedVal && tel.drivingBmw) bmwSpeedVal.textContent = String(tel.bmwKmh);
     if (minimapTelemetry) {
-      minimapTelemetry.textContent = tel.drivingBmw
-        ? `🚗 ${tel.bmwKmh} كم/س • ${tel.distToLouvre} م للوفر`
-        : tel.inHouseUpperFloor
-          ? '🏠 شرفة منزل باريس (الدور 2)'
-          : tel.distToLouvre > 0
-            ? `${tel.distToLouvre} م للوفر • ${tel.headingAr.split('•')[0].trim()}`
-            : `داخل اللوفر • ${tel.headingAr.split('•')[0].trim()}`;
+      minimapTelemetry.textContent = tel.ridingTrain
+        ? `🚆 ${tel.trainKmh} كم/س • ${tel.distToLouvre} م للوفر`
+        : tel.drivingBmw
+          ? `🚗 ${tel.bmwKmh} كم/س • ${tel.distToLouvre} م للوفر`
+          : tel.inHouseUpperFloor
+            ? '🏠 شرفة منزل باريس (الدور 2)'
+            : tel.distToLouvre > 0
+              ? `${tel.distToLouvre} م للوفر • ${tel.headingAr.split('•')[0].trim()}`
+              : `داخل اللوفر • ${tel.headingAr.split('•')[0].trim()}`;
     }
 
     // Uncollected Seals
@@ -683,6 +776,21 @@ function bootstrap() {
     mctx.restore();
   };
   window.setInterval(drawMiniMap, 120);
+
+  // Fast 20Hz live BMW Cockpit & Train Speedometer sync (works on BOTH Desktop & Mobile!)
+  window.setInterval(() => {
+    if (!world.drivingBmw && !world.ridingTrain) return;
+    const tel = world.getMiniMapTelemetry();
+    if (tel.drivingBmw) {
+      if (bmwSpeedVal) bmwSpeedVal.textContent = String(tel.bmwKmh);
+      if (bmwGearVal) bmwGearVal.textContent = tel.bmwGear;
+      if (bmwWheelSvg) bmwWheelSvg.style.transform = `rotate(${tel.bmwSteerDeg}deg)`;
+      if (bmwWheelCtrl) bmwWheelCtrl.setAttribute('aria-valuenow', String(Math.round((tel.bmwSteerDeg / 240) * 100)));
+    }
+    if (tel.ridingTrain && trainSpeedVal) {
+      trainSpeedVal.textContent = String(tel.trainKmh);
+    }
+  }, 50);
 
   // ==================== LIVE 3D PAINTING STUDIO ON LOUVRE WALL ====================
   const paintCanvas = document.getElementById('lw-paint-canvas');
@@ -1007,6 +1115,8 @@ function bootstrap() {
     else if (id === 'bmw') {
       if (world.enterBmwDrive()) audio.carHorn();
       else showToast('🚗 جاري تجهيز سيارة BMW الرياضية، حاول بعد ثوانٍ.', 3000);
+    } else if (id === 'train-ride') {
+      if (world.enterParisTrainRide()) audio.trainHorn();
     } else if (id === 'house-stairs') {
       const goUp = !world.inHouseUpperFloor;
       world.enterParisHouseBalcony(goUp);
@@ -1022,6 +1132,11 @@ function bootstrap() {
     else if (id === 'vault') { markDiscovered('vault'); renderVaultModal(); audio.chime(); openModal('vault-modal'); }
     else if (id === 'manifesto') { audio.chime(); audio.speakAr(fm.quoteAr); openModal('manifesto-modal'); }
     else if (id === 'cake') { audio.chime(); openModal('cake-modal'); }
+    else if (id === 'cake-scroll') {
+      audio.chime();
+      audio.speakAr('ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف');
+      openModal('cake-scroll-modal');
+    }
   }
   proximityBtn.addEventListener('click', () => { if (activeInteractId) handleInteract(activeInteractId); });
 
@@ -1045,11 +1160,57 @@ function bootstrap() {
     }
   });
 
+  const triggerTrainRide = () => {
+    toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+    if (world.enterParisTrainRide()) audio.trainHorn();
+  };
+  const gtTrainTopBtn = document.getElementById('gt-train-top-btn');
+  if (gtTrainTopBtn) gtTrainTopBtn.addEventListener('click', triggerTrainRide);
+  const gtTrainBtn = document.getElementById('gt-train-btn');
+  if (gtTrainBtn) gtTrainBtn.addEventListener('click', triggerTrainRide);
+  const trainHornBtn = document.getElementById('train-horn-btn');
+  if (trainHornBtn) trainHornBtn.addEventListener('click', () => audio.trainHorn());
+  const trainExitBtn = document.getElementById('train-exit-btn');
+  if (trainExitBtn) trainExitBtn.addEventListener('click', () => world.exitParisTrainRide(false));
+
   document.getElementById('gt-bmw-btn').addEventListener('click', () => {
     toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
     if (world.enterBmwDrive()) audio.carHorn();
     else showToast('🚗 جاري تحميل سيارة BMW، حاول مرة أخرى خلال لحظة.', 3200);
   });
+  document.getElementById('gt-rockets-btn').addEventListener('click', () => {
+    toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+    if (world.playerPos.z < 12) world.teleportToWaypoint(4, false);
+    world.targetPitch = 0.24;
+    world.launchLouvreRocketShow();
+    audio.sparkleChime();
+    showToast('🚀 انطلقت صواريخ وألعاب نارية متواصلة في السماء فوق متحف اللوفر احتفالاً بيمنى. ✨', 5600);
+  });
+  document.getElementById('gt-planes-btn').addEventListener('click', () => {
+    toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+    world.focusSkyBannerPlanes();
+    audio.chime();
+    showToast('✈️ انظر للسماء الآن: طائرات باريس تحمل بانر «الثانوية ليست آخر الطريق بل هي البداية».', 6000);
+  });
+  const beaconBtn = document.getElementById('gt-beacon-btn');
+  if (beaconBtn) {
+    beaconBtn.addEventListener('click', () => {
+      const on = world.toggleDestinationBeacon();
+      beaconBtn.setAttribute('aria-pressed', String(on));
+      beaconBtn.textContent = on ? '🧭 شعاع إرشاد اللوفر السماوي: مفعّل' : '🧭 شعاع إرشاد اللوفر السماوي: مخفي';
+      audio.chime();
+      showToast(on ? '🧭 تم تفعيل الشعاع الذهبي السماوي فوق متحف اللوفر والتورتة حتى لا تتوه أبداً.' : 'تم إخفاء الشعاع الإرشادي السماوي.', 3600);
+    });
+  }
+  const quickSnapBtn = document.getElementById('gt-quick-snap-btn');
+  if (quickSnapBtn) {
+    quickSnapBtn.addEventListener('click', () => {
+      toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+      world.captureLouvrePostcard(PHOTO_FILTERS[filterIdx].css);
+      audio.chime();
+      showToast('📸 تم التقاط وحفظ بطاقة باريس ومتحف اللوفر التذكارية بجودة عالية.', 4200);
+    });
+  }
   document.getElementById('gt-house-btn').addEventListener('click', () => {
     toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
     const goUp = !world.inHouseUpperFloor;
@@ -1062,12 +1223,102 @@ function bootstrap() {
       5000
     );
   });
+
+  // ==================== INTERACTIVE BMW DRIVING COCKPIT (WHEEL, GAS, BRAKE, SPORT, CAM) ====================
+  const bmwSportBtn = document.getElementById('bmw-sport-btn');
+  if (bmwSportBtn) {
+    bmwSportBtn.addEventListener('click', () => {
+      const on = world.toggleBmwSportMode();
+      bmwSportBtn.setAttribute('aria-pressed', String(on));
+      bmwSportBtn.textContent = on ? '🔥 سبورت مفعّل' : '⚡ سبورت';
+      audio.chime();
+      showToast(on ? '🔥 تم تفعيل وضع BMW Sport Turbo بسرعة مضاعفة.' : '⚡ عادت BMW إلى وضع القيادة السلس الهادئ.', 3000);
+    });
+  }
+  const bmwCamBtn = document.getElementById('bmw-cam-btn');
+  if (bmwCamBtn) {
+    bmwCamBtn.addEventListener('click', () => {
+      const mode = world.toggleBmwCameraMode();
+      bmwCamBtn.textContent = mode === 'cockpit' ? '🎥 داخلية' : '🎥 خلفية';
+      audio.chime();
+    });
+  }
   document.getElementById('bmw-paint-btn').addEventListener('click', () => {
     const p = world.cycleBmwPaint(); audio.chime();
     showToast(`🎨 تم تغيير طلاء BMW Clearcoat إلى: ${p.labelAr}`, 2800);
   });
   document.getElementById('bmw-horn-btn').addEventListener('click', () => audio.carHorn());
   document.getElementById('bmw-exit-btn').addEventListener('click', () => world.exitBmwDrive());
+
+  // Interactive Steering Wheel Drag + Left/Right Arrow Buttons
+  let wheelDragging = false, wheelStartX = 0;
+  if (bmwWheelCtrl) {
+    bmwWheelCtrl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      bmwWheelCtrl.setPointerCapture(e.pointerId);
+      audio.ensure();
+      wheelDragging = true;
+      wheelStartX = e.clientX;
+    });
+    bmwWheelCtrl.addEventListener('pointermove', (e) => {
+      if (!wheelDragging) return;
+      e.stopPropagation();
+      const steer = Math.max(-1, Math.min(1, (e.clientX - wheelStartX) / 56));
+      world.setBmwWheelSteer(steer);
+    });
+    const endWheelDrag = () => {
+      if (!wheelDragging) return;
+      wheelDragging = false;
+      world.setBmwWheelSteer(0);
+    };
+    bmwWheelCtrl.addEventListener('pointerup', endWheelDrag);
+    bmwWheelCtrl.addEventListener('pointercancel', endWheelDrag);
+  }
+  const bindHoldSteer = (btnEl, dir) => {
+    if (!btnEl) return;
+    btnEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); btnEl.setPointerCapture(e.pointerId); audio.ensure(); world.setBmwWheelSteer(dir); });
+    const stop = () => world.setBmwWheelSteer(0);
+    btnEl.addEventListener('pointerup', stop);
+    btnEl.addEventListener('pointercancel', stop);
+  };
+  bindHoldSteer(document.getElementById('bmw-steer-left'), -1);
+  bindHoldSteer(document.getElementById('bmw-steer-right'), 1);
+
+  // Interactive Gas & Brake Pedals (Pointer + Touch + Mouse Click-Hold)
+  if (bmwGasPedal) {
+    bmwGasPedal.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      bmwGasPedal.setPointerCapture(e.pointerId);
+      audio.ensure();
+      gasPedalHeld = true;
+      bmwGasPedal.classList.add('pressed');
+      world.setBmwPedalInput(gasPedalHeld, brakePedalHeld);
+    });
+    const endGas = () => {
+      gasPedalHeld = false;
+      bmwGasPedal.classList.remove('pressed');
+      world.setBmwPedalInput(gasPedalHeld, brakePedalHeld);
+    };
+    bmwGasPedal.addEventListener('pointerup', endGas);
+    bmwGasPedal.addEventListener('pointercancel', endGas);
+  }
+  if (bmwBrakePedal) {
+    bmwBrakePedal.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      bmwBrakePedal.setPointerCapture(e.pointerId);
+      audio.ensure();
+      brakePedalHeld = true;
+      bmwBrakePedal.classList.add('pressed');
+      world.setBmwPedalInput(gasPedalHeld, brakePedalHeld);
+    });
+    const endBrake = () => {
+      brakePedalHeld = false;
+      bmwBrakePedal.classList.remove('pressed');
+      world.setBmwPedalInput(gasPedalHeld, brakePedalHeld);
+    };
+    bmwBrakePedal.addEventListener('pointerup', endBrake);
+    bmwBrakePedal.addEventListener('pointercancel', endBrake);
+  }
 
   document.getElementById('gt-cab-btn').addEventListener('click', () => {
     toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
@@ -1111,9 +1362,9 @@ function bootstrap() {
   });
 
   const qualityModes = [
+    { id: 'eco', label: '🚀 الأداء: خفيف جداً (افتراضي سريع)' },
+    { id: 'smooth60', label: '⚡ الأداء: متوسط 60FPS + ظلال' },
     { id: 'ultra', label: '💎 الأداء: سينمائي HDR + ظلال 2K' },
-    { id: 'smooth60', label: '⚡ الأداء: سلس 60FPS' },
-    { id: 'eco', label: '🚀 الأداء: خفيف جداً للأجهزة الاقتصادية' },
   ];
   let qIdx = Math.max(0, qualityModes.findIndex((m) => m.id === world.qualityMode));
   const qualityBtn = document.getElementById('gt-quality-btn');
@@ -1439,6 +1690,7 @@ function bootstrap() {
     world.stopDroneTour();
     world.stopBoulevardCabRide();
     if (world.drivingBmw) world.exitBmwDrive();
+    if (world.ridingTrain) world.exitParisTrainRide(false);
     portal.classList.add('hidden'); portal.setAttribute('aria-hidden', 'true');
     document.body.classList.add('portal-open', 'gate-locked');
     gateStatusMsg.textContent = ''; gateStatusMsg.classList.remove('ok');
@@ -1575,6 +1827,8 @@ function bootstrap() {
 
   visitorBtn.addEventListener('click', () => {
     if (!gateUnlocked) { lockAccessGate(); return; }
+    if (world.drivingBmw) world.exitBmwDrive();
+    if (world.ridingTrain) world.exitParisTrainRide(false);
     populatePersonalLetter(activeRole);
     portal.classList.remove('hidden'); portal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('portal-open');
