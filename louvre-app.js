@@ -12,7 +12,7 @@
 
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=24';
-import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=29';
+import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=291';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
@@ -59,10 +59,26 @@ async function verifyAccessPin(pin4) {
   return match ? match.roleId : null;
 }
 
-// Register Subpath-Safe PWA Service Worker (./sw.js)
+// Register Subpath-Safe PWA Service Worker (./sw.js) and track live status
+let swLiveStatus = 'unsupported';
 if ('serviceWorker' in navigator) {
+  swLiveStatus = 'registering';
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    navigator.serviceWorker
+      .register('./sw.js', { scope: './' })
+      .then((reg) => {
+        const syncSw = () => {
+          if (reg.active) swLiveStatus = 'active';
+          else if (reg.waiting) swLiveStatus = 'waiting';
+          else if (reg.installing) swLiveStatus = 'installing';
+        };
+        syncSw();
+        reg.addEventListener('updatefound', () => {
+          const w = reg.installing;
+          if (w) w.addEventListener('statechange', syncSw);
+        });
+      })
+      .catch(() => { swLiveStatus = 'blocked'; });
   });
 }
 const ALLOWED_SENDERS = new Set(SITE_CONFIG.reception.roles.filter((r) => !r.isHonoree).map((r) => r.id));
@@ -581,8 +597,16 @@ function bootstrap() {
     onInteract(id) { handleInteract(id); },
   });
 
-  // Expose live GPU/FPS benchmark telemetry hook
-  window.__PARIS_PERF__ = () => world.getPerfStats();
+  // Expose live GPU/FPS benchmark telemetry hook & sync subtle tray telemetry pill
+  window.__PARIS_PERF__ = () => ({ ...world.getPerfStats(), sw: swLiveStatus });
+  const perfReadoutEl = document.getElementById('ptt-perf-readout');
+  window.setInterval(() => {
+    if (!perfReadoutEl) return;
+    const p = world.getPerfStats();
+    perfReadoutEl.textContent = `Calls: ${p.calls} | Tris: ${Math.round(p.triangles / 1000)}K | FPS: ${p.avgFps} | DPR: ${p.pixelRatio} | Zone: ${p.zone} | Shadow: ${p.shadowSize} | Watchdog: L${p.watchdogLevel} | SW: ${swLiveStatus}`;
+    const qMatch = qualityModes.find((m) => m.id === p.qualityMode);
+    if (qMatch && qualityBtn && qualityBtn.textContent !== qMatch.label) qualityBtn.textContent = qMatch.label;
+  }, 900);
 
   // ==================== LIVE 525M PARIS & LOUVRE MINI-MAP RADAR + COMPASS ====================
   const miniCanvas = document.getElementById('louvre-minimap');

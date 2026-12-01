@@ -496,6 +496,12 @@ body.portal-open .cat-guide-card { opacity: 0; pointer-events: none; }
 }
 .ptt-btn:hover, .ptt-btn[aria-pressed="true"] { border-color: var(--gold-100); background: rgba(232, 194, 104, 0.22); color: var(--gold-100); }
 .ptt-btn.gold-hl { border-color: var(--gold-200); background: rgba(232, 194, 104, 0.14); color: var(--gold-100); }
+.ptt-perf-readout {
+  direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.66rem; line-height: 1.45; color: #a8e8c6;
+  padding: 6px 10px; border-radius: 10px; text-align: center;
+  background: rgba(22, 40, 32, 0.55); border: 1px solid rgba(138, 224, 178, 0.28);
+}
 
 /* ==================== PROXIMITY PROMPT & TOAST ==================== */
 .proximity-prompt {

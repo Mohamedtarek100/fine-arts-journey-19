@@ -307,7 +307,7 @@ export class LouvreParisWorld3D {
     this.config = config;
     this.callbacks = callbacks;
 
-    this.isMobile = window.innerWidth < 900 || Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 1;
+    this.isMobile = window.innerWidth < 900 || Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     // Desktop: half-res selective Bloom + 2048px 45m shadow frustum; Mobile/Touch: zero-composer fast path + 1024px 45m shadows!
     this.qualityMode = this.isMobile ? 'smooth60' : 'ultra';
     this.timeOfDay = 'sunset';
