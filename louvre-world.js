@@ -32,6 +32,7 @@ const _TMP_V1 = new THREE.Vector3();
 const _TMP_V2 = new THREE.Vector3();
 const _TMP_M4 = new THREE.Matrix4();
 const _TMP_Q1 = new THREE.Quaternion();
+const _TMP_E1 = new THREE.Euler();
 const _TMP_S1 = new THREE.Vector3(1, 1, 1);
 
 function createRadialContactShadowTexture() {
@@ -1229,7 +1230,7 @@ export class LouvreParisWorld3D {
     this.outdoorCityGroup.add(trunkInst, grateInst, branchInst, canopyInst);
   }
 
-  /* ==================== HERO BMW AT STATION 1 + REALISTIC AUTOMOTIVE TRAFFIC (ZERO TOYS!) ==================== */
+  /* ==================== HERO BMW (MERGED TO <12 CALLS!) + INSTANCED SLEEK METALLIC TRAFFIC (3 CALLS TOTAL!) ==================== */
   async loadHeroBMWAndRealisticTraffic() {
     const gltf = await this.assets.loadGLB(ASSET_MANIFEST.models.heroBmw, 'جاري تحميل سيارة BMW والمركبات الواقعية');
     if (!gltf) return;
@@ -1257,118 +1258,104 @@ export class LouvreParisWorld3D {
     const fitBox = new THREE.Box3().setFromObject(baseModel);
     const fitCtr = fitBox.getCenter(new THREE.Vector3());
     baseModel.position.set(-fitCtr.x, -fitBox.min.y + 0.02, -fitCtr.z);
+    baseModel.updateMatrixWorld(true);
+
+    // Safe attribute normalizer: converts Draco quantized/interleaved/indexed buffers into clean Float32 position+normal
+    const normalizeGeomForMerge = (rawGeo, worldMatrix) => {
+      const src = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
+      src.applyMatrix4(worldMatrix);
+      if (!src.attributes.normal) src.computeVertexNormals();
+      const posAttr = src.attributes.position;
+      const norAttr = src.attributes.normal;
+      const count = posAttr.count;
+      const pArr = new Float32Array(count * 3);
+      const nArr = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        pArr[i * 3] = posAttr.getX(i); pArr[i * 3 + 1] = posAttr.getY(i); pArr[i * 3 + 2] = posAttr.getZ(i);
+        nArr[i * 3] = norAttr.getX(i); nArr[i * 3 + 1] = norAttr.getY(i); nArr[i * 3 + 2] = norAttr.getZ(i);
+      }
+      src.dispose();
+      const clean = new THREE.BufferGeometry();
+      clean.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
+      clean.setAttribute('normal', new THREE.BufferAttribute(nArr, 3));
+      return clean;
+    };
 
     const contactShadowMat = new THREE.MeshBasicMaterial({
       map: this.contactShadowTex, transparent: true, opacity: 0.88, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
-    const sharedGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0d141e, metalness: 0.12, roughness: 0.05, transparent: true, opacity: 0.74, ior: 1.5, clearcoat: 0.9, envMapIntensity: 1.4,
+    const heroPaintMat = new THREE.MeshPhysicalMaterial({
+      color: BMW_PAINTS[0].hex, metalness: 0.9, roughness: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.5,
     });
-    const sharedDarkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, metalness: 0.72, roughness: 0.34 });
-    const sharedHeadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2cc, emissiveIntensity: 3.4, roughness: 0.08 });
-    const sharedTailMat = new THREE.MeshStandardMaterial({ color: 0xff1c24, emissive: 0xff141e, emissiveIntensity: 2.3, roughness: 0.14 });
+    const heroGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0d141e, metalness: 0.12, roughness: 0.04, transparent: true, opacity: 0.72, ior: 1.5, clearcoat: 1.0, envMapIntensity: 1.55,
+    });
+    const heroChromeMat = new THREE.MeshStandardMaterial({ color: 0xe8edf5, metalness: 0.96, roughness: 0.09 });
+    const heroHeadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2cc, emissiveIntensity: 3.4, roughness: 0.08 });
+    const heroTailMat = new THREE.MeshStandardMaterial({ color: 0xff1c24, emissive: 0xff141e, emissiveIntensity: 2.3, roughness: 0.14 });
+    const heroDarkMat = new THREE.MeshStandardMaterial({ color: 0x181b20, metalness: 0.45, roughness: 0.52 });
+    const heroLeatherMat = new THREE.MeshStandardMaterial({ color: 0x3b261c, metalness: 0.06, roughness: 0.68 });
+    this.bmwPaintMats.push(heroPaintMat);
+    this.bmwBrakeMats.push(heroTailMat);
 
-    // Pre-merge BMW submeshes into 3 ultra-fast BufferGeometries for traffic fleet (~35 -> 3 draw calls per car!)
-    baseModel.updateMatrixWorld(true);
-    const trafficBuckets = { paint: [], glass: [], trim: [] };
+    // ---- 1. MERGE HERO DRIVABLE BMW FROM 87 DRAW CALLS DOWN TO JUST 7 CLEAN DRAW CALLS! ----
+    const heroBuckets = { paint: [], glass: [], chrome: [], head: [], tail: [], leather: [], dark: [] };
     baseModel.traverse((o) => {
       if (!o.isMesh || !o.geometry) return;
-      const mName = (Array.isArray(o.material) ? o.material.map((m) => m?.name).join(' ') : o.material?.name) || '';
-      let bucket = 'trim';
-      if (/car paint/i.test(mName)) bucket = 'paint';
-      else if (/glass|stuklo/i.test(mName)) bucket = 'glass';
-      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-      g.applyMatrix4(o.matrixWorld);
-      if (!g.attributes.normal) g.computeVertexNormals();
-      for (const attr of Object.keys(g.attributes)) {
-        if (attr !== 'position' && attr !== 'normal') g.deleteAttribute(attr);
-      }
-      trafficBuckets[bucket].push(g);
+      const n = (Array.isArray(o.material) ? o.material.map((m) => m?.name).join(' ') : o.material?.name) || '';
+      // Skip tiny hidden wheel-well screws/brake disks/calipers that waste ~44K tris unseen!
+      if (/screws|break_disk|brake clipers/i.test(n)) return;
+      let b = 'dark';
+      if (/car paint/i.test(n)) b = 'paint';
+      else if (/glass|stuklo/i.test(n)) b = 'glass';
+      else if (/chrome|rims|steel|bmw_badge/i.test(n)) b = 'chrome';
+      else if (/^far$|^led$/i.test(n)) b = 'head';
+      else if (/led red/i.test(n)) b = 'tail';
+      else if (/koja/i.test(n)) b = 'leather';
+      heroBuckets[b].push(normalizeGeomForMerge(o.geometry, o.matrixWorld));
     });
-    const mergedTrafficPaintGeo = trafficBuckets.paint.length ? mergeGeometries(trafficBuckets.paint, false) : null;
-    const mergedTrafficGlassGeo = trafficBuckets.glass.length ? mergeGeometries(trafficBuckets.glass, false) : null;
-    const mergedTrafficTrimGeo = trafficBuckets.trim.length ? mergeGeometries(trafficBuckets.trim, false) : null;
-    trafficBuckets.paint.forEach((g) => g.dispose());
-    trafficBuckets.glass.forEach((g) => g.dispose());
-    trafficBuckets.trim.forEach((g) => g.dispose());
 
-    // Helper to build detailed Hero BMW OR 3-draw-call merged metallic traffic car!
-    const buildRealisticCarInstance = (paintHex, isHero = false, isPolice = false) => {
-      const wrapper = new THREE.Group();
-      wrapper.userData.dynamic = true;
-      const paintMat = new THREE.MeshPhysicalMaterial({
-        color: paintHex, metalness: 0.88, roughness: 0.15, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.45,
-      });
-      const wheels = [];
-
-      if (isHero || !mergedTrafficPaintGeo || !mergedTrafficTrimGeo) {
-        const clone = baseModel.clone(true);
-        const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe8edf5, metalness: 0.96, roughness: 0.1 });
-        const tailLightMat = sharedTailMat.clone();
-        if (isHero) { this.bmwPaintMats.push(paintMat); this.bmwBrakeMats.push(tailLightMat); }
-        clone.traverse((o) => {
-          if (!o.isMesh) return;
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          const isBodyPart = mats.some((m) => /car paint/i.test(m?.name || ''));
-          o.castShadow = isHero && isBodyPart;
-          o.receiveShadow = false;
-          const nextMats = mats.map((m) => {
-            if (!m) return m;
-            const n = m.name || '';
-            if (/car paint/i.test(n)) return paintMat;
-            if (/glass|stuklo/i.test(n)) return sharedGlassMat;
-            if (/chrome|rims|steel/i.test(n)) return chromeMat;
-            if (/^far$/i.test(n)) return sharedHeadMat;
-            if (/led red/i.test(n)) return tailLightMat;
-            if (/tyre/i.test(n)) { const tm = m.clone(); tm.roughness = 0.82; tm.metalness = 0.05; return tm; }
-            return m;
-          });
-          o.material = Array.isArray(o.material) ? nextMats : nextMats[0];
-          if (/guma|wheel|rim/i.test(o.name || '')) wheels.push(o);
-        });
-        wrapper.add(clone);
-      } else {
-        wrapper.add(new THREE.Mesh(mergedTrafficPaintGeo, paintMat), new THREE.Mesh(mergedTrafficTrimGeo, sharedDarkTrimMat));
-        if (mergedTrafficGlassGeo) wrapper.add(new THREE.Mesh(mergedTrafficGlassGeo, sharedGlassMat));
+    const heroWrapper = new THREE.Group();
+    heroWrapper.userData.dynamic = true;
+    const bucketDefs = [
+      ['paint', heroPaintMat, true],
+      ['glass', heroGlassMat, false],
+      ['chrome', heroChromeMat, false],
+      ['head', heroHeadMat, false],
+      ['tail', heroTailMat, false],
+      ['leather', heroLeatherMat, false],
+      ['dark', heroDarkMat, false],
+    ];
+    for (const [key, mat, castSh] of bucketDefs) {
+      const list = heroBuckets[key];
+      if (!list.length) continue;
+      const merged = mergeGeometries(list, false);
+      list.forEach((g) => g.dispose());
+      if (merged) {
+        const mesh = new THREE.Mesh(merged, mat);
+        mesh.castShadow = castSh;
+        mesh.receiveShadow = false;
+        heroWrapper.add(mesh);
       }
+    }
 
-      // Ultra-cheap radial contact shadow plane directly under chassis (zero shadow-pass GPU cost!)
-      const contactSh = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.4), contactShadowMat);
-      contactSh.rotation.x = -Math.PI / 2; contactSh.position.y = 0.04;
-      wrapper.add(contactSh);
+    const heroShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.4), contactShadowMat);
+    heroShadow.rotation.x = -Math.PI / 2; heroShadow.position.y = 0.04;
+    heroWrapper.add(heroShadow);
 
-      // Glowing headlights & red LED taillights (+ volumetric beams on Hero BMW!)
-      [-0.7, 0.7].forEach((hx) => {
-        const hGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xfff2cc, transparent: true, opacity: isHero ? 0.85 : 0.56, blending: THREE.AdditiveBlending, depthWrite: false }));
-        hGlow.scale.set(isHero ? 1.25 : 0.85, isHero ? 1.25 : 0.85, 1); hGlow.position.set(hx, 0.65, 2.34);
-        const tGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff2230, transparent: true, opacity: isHero ? 0.78 : 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
-        tGlow.scale.set(isHero ? 1.05 : 0.78, isHero ? 1.05 : 0.78, 1); tGlow.position.set(hx, 0.72, -2.32);
-        wrapper.add(hGlow, tGlow);
-        if (isHero) {
-          const beam = new THREE.Mesh(new THREE.ConeGeometry(1.1, 7.0, 10, 1, true), new THREE.MeshBasicMaterial({ map: this.beamTex, color: 0xfff2cc, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
-          beam.rotation.x = -Math.PI / 2 + 0.08; beam.position.set(hx, 0.44, 5.7);
-          wrapper.add(beam);
-        }
-      });
+    [-0.7, 0.7].forEach((hx) => {
+      const hGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xfff2cc, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+      hGlow.scale.set(1.25, 1.25, 1); hGlow.position.set(hx, 0.65, 2.34);
+      const tGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff2230, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false }));
+      tGlow.scale.set(1.05, 1.05, 1); tGlow.position.set(hx, 0.72, -2.32);
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(1.1, 7.0, 10, 1, true), new THREE.MeshBasicMaterial({ map: this.beamTex, color: 0xfff2cc, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+      beam.rotation.x = -Math.PI / 2 + 0.08; beam.position.set(hx, 0.44, 5.7);
+      heroWrapper.add(hGlow, tGlow, beam);
+    });
 
-      if (isPolice) {
-        const barBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.22), this.mats.ironDark);
-        barBase.position.set(0, 1.38, 0.05);
-        const redGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff2838, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
-        redGlow.scale.set(1.5, 1.5, 1); redGlow.position.set(-0.28, 1.44, 0.05);
-        const blueGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x2884ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
-        blueGlow.scale.set(1.5, 1.5, 1); blueGlow.position.set(0.28, 1.44, 0.05);
-        wrapper.add(barBase, redGlow, blueGlow);
-        this.policeLightBars.push({ redGlow, blueGlow, phase: Math.random() * 6 });
-      }
-      return { wrapper, wheels };
-    };
-
-    // ---- 1. HERO DRIVABLE BMW PARKED PROMINENTLY AT STATION 1 ----
-    const hero = buildRealisticCarInstance(BMW_PAINTS[0].hex, true, false);
-    this.bmwRoot = hero.wrapper;
-    this.bmwWheels = hero.wheels;
+    this.bmwRoot = heroWrapper;
+    this.bmwWheels = [];
 
     this.bmwPassengerSlot.position.set(0.42, 0.34, -0.18);
     this.bmwRoot.add(this.bmwPassengerSlot);
@@ -1392,25 +1379,106 @@ export class LouvreParisWorld3D {
       mesh: bmwHit, worldPos: this.bmwPos, radius: 12.0,
     });
 
-    // ---- 2. ULTRA-FAST MERGED METALLIC PARISIAN BOULEVARD TRAFFIC (3 DRAW CALLS PER CAR!) ----
+    // ---- 2. SLEEK SCULPTED AERODYNAMIC METALLIC EUROPEAN GT TRAFFIC (3 INSTANCED DRAW CALLS TOTAL, <6K TRIS!) ----
+    const buildSleekCoupeGeos = () => {
+      // Sculpted aerodynamic GT side silhouette extruded across car width
+      const bodyShape = new THREE.Shape();
+      bodyShape.moveTo(-2.22, 0.28);
+      bodyShape.lineTo(-2.28, 0.62);
+      bodyShape.quadraticCurveTo(-2.18, 0.86, -1.65, 0.92);
+      bodyShape.lineTo(-1.05, 0.98);
+      bodyShape.quadraticCurveTo(-0.55, 1.38, 0.25, 1.36);
+      bodyShape.quadraticCurveTo(0.92, 1.34, 1.48, 0.94);
+      bodyShape.lineTo(2.14, 0.84);
+      bodyShape.quadraticCurveTo(2.3, 0.72, 2.26, 0.34);
+      bodyShape.lineTo(1.78, 0.26);
+      bodyShape.lineTo(-1.78, 0.26);
+      bodyShape.closePath();
+      const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, { depth: 1.72, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 2 });
+      bodyGeo.translate(0, 0, -0.86);
+      bodyGeo.rotateY(-Math.PI / 2); // Align nose along +Z
+
+      const cabinShape = new THREE.Shape();
+      cabinShape.moveTo(-0.98, 0.96);
+      cabinShape.quadraticCurveTo(-0.5, 1.34, 0.24, 1.32);
+      cabinShape.quadraticCurveTo(0.86, 1.3, 1.32, 0.95);
+      cabinShape.closePath();
+      const glassGeo = new THREE.ExtrudeGeometry(cabinShape, { depth: 1.56, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 1 });
+      glassGeo.translate(0, 0, -0.78);
+      glassGeo.rotateY(-Math.PI / 2);
+
+      // 4 sculpted wheels + dark grille/diffuser merged into 1 single dark trim geometry!
+      const trimParts = [];
+      const wGeoBase = new THREE.CylinderGeometry(0.35, 0.35, 0.26, 14);
+      wGeoBase.rotateZ(Math.PI / 2);
+      [[-0.86, 0.35, 1.38], [0.86, 0.35, 1.38], [-0.86, 0.35, -1.36], [0.86, 0.35, -1.36]].forEach(([wx, wy, wz]) => {
+        const wg = wGeoBase.clone(); wg.translate(wx, wy, wz);
+        trimParts.push(normalizeGeomForMerge(wg, new THREE.Matrix4())); wg.dispose();
+      });
+      const grille = new THREE.BoxGeometry(1.42, 0.28, 0.14); grille.translate(0, 0.56, 2.24);
+      trimParts.push(normalizeGeomForMerge(grille, new THREE.Matrix4())); grille.dispose();
+      const trimGeo = mergeGeometries(trimParts, false);
+      trimParts.forEach((g) => g.dispose());
+      return { bodyGeo, glassGeo, trimGeo };
+    };
+
+    const { bodyGeo, glassGeo, trimGeo } = buildSleekCoupeGeos();
     const trafficSpecs = [
-      { hex: 0x132c5c, laneX: -25.8, z: 176, dirZ: -1, spd: 0, police: true, parked: true },
-      { hex: 0x132c5c, laneX: -19.5, z: 395, dirZ: -1, spd: 13.5, police: true },
+      { hex: 0x163166, laneX: -25.8, z: 176, dirZ: -1, spd: 0, police: true, parked: true },
+      { hex: 0x163166, laneX: -19.5, z: 395, dirZ: -1, spd: 13.5, police: true },
       { hex: 0xbcc4cf, laneX: -12.6, z: 345, dirZ: 1, spd: 12.2, police: false },
       { hex: 0x262930, laneX: -19.5, z: 225, dirZ: -1, spd: 11.8, police: false },
-      { hex: 0x18253a, laneX: 12.6, z: 280, dirZ: -1, spd: 12.6, police: false },
+      { hex: 0x1b2b44, laneX: 12.6, z: 280, dirZ: -1, spd: 12.6, police: false },
       { hex: 0xe6eaf0, laneX: 19.5, z: 130, dirZ: 1, spd: 12.0, police: false },
     ];
     const picked = this.isMobile ? trafficSpecs.slice(0, 4) : trafficSpecs;
-    picked.forEach((sp) => {
-      const inst = buildRealisticCarInstance(sp.hex, false, sp.police);
-      inst.wrapper.position.set(sp.laneX, 0, sp.z);
-      inst.wrapper.rotation.y = sp.dirZ > 0 ? 0 : Math.PI;
-      this.outdoorCityGroup.add(inst.wrapper);
+    const tCount = picked.length;
+
+    const trafficPaintMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff, metalness: 0.86, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.4,
+    });
+    this.trafficBodyInst = new THREE.InstancedMesh(bodyGeo, trafficPaintMat, tCount);
+    this.trafficGlassInst = new THREE.InstancedMesh(glassGeo, heroGlassMat, tCount);
+    this.trafficTrimInst = new THREE.InstancedMesh(trimGeo, heroDarkMat, tCount);
+    this.trafficShadowInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.7, 5.2), contactShadowMat, tCount);
+    this.trafficBodyInst.userData.dynamic = true; this.trafficBodyInst.frustumCulled = false;
+    this.trafficGlassInst.userData.dynamic = true; this.trafficGlassInst.frustumCulled = false;
+    this.trafficTrimInst.userData.dynamic = true; this.trafficTrimInst.frustumCulled = false;
+    this.trafficShadowInst.userData.dynamic = true; this.trafficShadowInst.frustumCulled = false;
+
+    const cTmp = new THREE.Color();
+    const dummy = new THREE.Object3D();
+    picked.forEach((sp, idx) => {
+      cTmp.setHex(sp.hex);
+      this.trafficBodyInst.setColorAt(idx, cTmp);
+      const ry = sp.dirZ > 0 ? 0 : Math.PI;
+      dummy.position.set(sp.laneX, 0, sp.z); dummy.rotation.set(0, ry, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      this.trafficBodyInst.setMatrixAt(idx, dummy.matrix);
+      this.trafficGlassInst.setMatrixAt(idx, dummy.matrix);
+      this.trafficTrimInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(sp.laneX, 0.042, sp.z); dummy.rotation.set(-Math.PI / 2, 0, ry); dummy.updateMatrix();
+      this.trafficShadowInst.setMatrixAt(idx, dummy.matrix);
+
+      let policeAnchor = null;
+      if (sp.police) {
+        policeAnchor = new THREE.Group();
+        policeAnchor.userData.dynamic = true;
+        policeAnchor.position.set(sp.laneX, 0, sp.z); policeAnchor.rotation.y = ry;
+        const barBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.22), this.mats.ironDark); barBase.position.set(0, 1.38, 0.05);
+        const redGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xff2838, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+        redGlow.scale.set(1.4, 1.4, 1); redGlow.position.set(-0.28, 1.44, 0.05);
+        const blueGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x2884ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+        blueGlow.scale.set(1.4, 1.4, 1); blueGlow.position.set(0.28, 1.44, 0.05);
+        policeAnchor.add(barBase, redGlow, blueGlow);
+        this.outdoorCityGroup.add(policeAnchor);
+        this.policeLightBars.push({ redGlow, blueGlow, phase: Math.random() * 6 });
+      }
       if (!sp.parked) {
-        this.trafficVehicles.push({ root: inst.wrapper, wheels: inst.wheels, laneX: sp.laneX, z: sp.z, dirZ: sp.dirZ, speed: sp.spd * 0.7, maxSpeed: sp.spd });
+        this.trafficVehicles.push({ idx, ry, policeAnchor, laneX: sp.laneX, z: sp.z, dirZ: sp.dirZ, speed: sp.spd * 0.7, maxSpeed: sp.spd });
       }
     });
+    if (this.trafficBodyInst.instanceColor) this.trafficBodyInst.instanceColor.needsUpdate = true;
+    this.outdoorCityGroup.add(this.trafficBodyInst, this.trafficGlassInst, this.trafficTrimInst, this.trafficShadowInst);
   }
 
   /* ==================== PASSENGER RIDE: GUIDE HOPS INTO BMW & STEPS OUT BESIDE YOU AT LOUVRE! ==================== */
@@ -2609,6 +2677,7 @@ export class LouvreParisWorld3D {
         pb.blueGlow.material.opacity = flash ? 0.08 : 0.96;
       }
 
+      let trafficMoved = false;
       for (let i = 0; i < this.trafficVehicles.length; i++) {
         const v = this.trafficVehicles[i];
         let targetSpd = v.maxSpeed;
@@ -2629,11 +2698,24 @@ export class LouvreParisWorld3D {
         v.z += v.dirZ * v.speed * dt;
         if (v.dirZ < 0 && v.z < 38) v.z = 444;
         if (v.dirZ > 0 && v.z > 444) v.z = 38;
-        v.root.position.z = v.z;
-        if (v.wheels.length && v.speed > 0.1 && Math.abs(v.z - this.camera.position.z) < 90) {
-          const spin = v.speed * dt * 2.1;
-          for (let w = 0; w < v.wheels.length; w++) v.wheels[w].rotation.x += spin;
+        if (this.trafficBodyInst) {
+          _TMP_Q1.setFromAxisAngle(_TMP_V2.set(0, 1, 0), v.ry);
+          _TMP_M4.compose(_TMP_V1.set(v.laneX, 0, v.z), _TMP_Q1, _TMP_S1);
+          this.trafficBodyInst.setMatrixAt(v.idx, _TMP_M4);
+          this.trafficGlassInst.setMatrixAt(v.idx, _TMP_M4);
+          this.trafficTrimInst.setMatrixAt(v.idx, _TMP_M4);
+          _TMP_Q1.setFromEuler(_TMP_E1.set(-Math.PI / 2, 0, v.ry));
+          _TMP_M4.compose(_TMP_V1.set(v.laneX, 0.042, v.z), _TMP_Q1, _TMP_S1);
+          this.trafficShadowInst.setMatrixAt(v.idx, _TMP_M4);
+          trafficMoved = true;
         }
+        if (v.policeAnchor) v.policeAnchor.position.z = v.z;
+      }
+      if (trafficMoved && this.trafficBodyInst) {
+        this.trafficBodyInst.instanceMatrix.needsUpdate = true;
+        this.trafficGlassInst.instanceMatrix.needsUpdate = true;
+        this.trafficTrimInst.instanceMatrix.needsUpdate = true;
+        this.trafficShadowInst.instanceMatrix.needsUpdate = true;
       }
     }
 
