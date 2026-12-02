@@ -2550,7 +2550,7 @@ export class LouvreParisWorld3D {
     chevShape.moveTo(0, 0.72); chevShape.lineTo(0.64, -0.36); chevShape.lineTo(0.36, -0.52);
     chevShape.lineTo(0, 0.14); chevShape.lineTo(-0.36, -0.52); chevShape.lineTo(-0.64, -0.36); chevShape.closePath();
     const chevGeo = new THREE.ShapeGeometry(chevShape);
-    chevGeo.rotateX(-Math.PI / 2);
+    chevGeo.rotateX(Math.PI / 2);
     for (let i = 0; i < 8; i++) {
       const m = new THREE.Mesh(
         chevGeo,
