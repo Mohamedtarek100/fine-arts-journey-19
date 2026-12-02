@@ -655,6 +655,7 @@ export class LouvreParisWorld3D {
     this.buildLouvreSkyRockets();
     this.buildLouvreDroneShow();
     this.buildDestinationSkyBeacon();
+    this.buildStoryWaypointRig();
     this.buildOpenPortalLouvrePyramidAndFountain();
     this.buildLouvreGrandGalleryInterior();
     this.buildFourInteractiveArtifactsAndSculpture();
@@ -2440,6 +2441,7 @@ export class LouvreParisWorld3D {
     this.releaseBirthdayLanterns();
     if (endingId === 'family') this.releaseBirthdayLanterns();
     this.launchLouvreRocketShow();
+    this.triggerEiffelSparkleShow();
     if (this.callbacks.onGrandFinaleChange) this.callbacks.onGrandFinaleChange(true, endingId);
   }
 
@@ -2495,6 +2497,133 @@ export class LouvreParisWorld3D {
     this.beaconEnabled = !this.beaconEnabled;
     if (this.destinationBeacon) this.destinationBeacon.visible = this.beaconEnabled;
     return this.beaconEnabled;
+  }
+
+  /* ==================== POOLED 3D DIEGETIC STORY WAYPOINT BEACON & GOLDEN PATH CHEVRONS (ZERO GC!) ==================== */
+  buildStoryWaypointRig() {
+    this.storyWaypoint = {
+      active: false,
+      pos: new THREE.Vector3(),
+      group: new THREE.Group(),
+      beam: null,
+      diamond: null,
+      ring: null,
+      chevrons: [],
+    };
+    this.storyCamGlide = {
+      active: false,
+      time: 0,
+      dur: 3.2,
+      fromPos: new THREE.Vector3(),
+      toPos: new THREE.Vector3(),
+      fromLook: new THREE.Vector3(),
+      toLook: new THREE.Vector3(),
+      onDone: null,
+    };
+
+    const beamMat = new THREE.MeshBasicMaterial({
+      map: this.beamTex, color: 0xffd970, transparent: true, opacity: 0.34,
+      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
+    });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 1.05, 58, 12, 1, true), beamMat);
+    beam.position.y = 29;
+    const diamond = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.55, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffe99c, transparent: true, opacity: 0.92 })
+    );
+    diamond.position.y = 3.2;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.38, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffd970, transparent: true, opacity: 0.68, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    );
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08;
+    this.storyWaypoint.group.add(beam, diamond, ring);
+    this.storyWaypoint.group.visible = false;
+    this.storyWaypoint.group.userData.dynamic = true;
+    this.storyWaypoint.beam = beam;
+    this.storyWaypoint.diamond = diamond;
+    this.storyWaypoint.ring = ring;
+    this.scene.add(this.storyWaypoint.group);
+
+    // 8 pooled golden directional floor chevrons guiding player cleanly from current position toward waypoint!
+    const chevShape = new THREE.Shape();
+    chevShape.moveTo(0, 0.72); chevShape.lineTo(0.64, -0.36); chevShape.lineTo(0.36, -0.52);
+    chevShape.lineTo(0, 0.14); chevShape.lineTo(-0.36, -0.52); chevShape.lineTo(-0.64, -0.36); chevShape.closePath();
+    const chevGeo = new THREE.ShapeGeometry(chevShape);
+    chevGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 8; i++) {
+      const m = new THREE.Mesh(
+        chevGeo,
+        new THREE.MeshBasicMaterial({ color: 0xffdf78, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+      );
+      m.visible = false; m.userData.dynamic = true;
+      this.scene.add(m);
+      this.storyWaypoint.chevrons.push(m);
+    }
+  }
+
+  setStoryWaypoint(x, y = 0, z = 0, colorHex = 0xffd970) {
+    if (!this.storyWaypoint) return;
+    this.storyWaypoint.active = true;
+    this.storyWaypoint.pos.set(x, y, z);
+    this.storyWaypoint.group.position.set(x, y, z);
+    this.storyWaypoint.group.visible = true;
+    const isIndoor = z < -6;
+    this.storyWaypoint.beam.scale.set(isIndoor ? 0.55 : 1, isIndoor ? 0.18 : 1, isIndoor ? 0.55 : 1);
+    this.storyWaypoint.beam.position.y = isIndoor ? 5.2 : 29;
+    this.storyWaypoint.beam.material.color.setHex(colorHex);
+    this.storyWaypoint.diamond.material.color.setHex(colorHex);
+    this.storyWaypoint.ring.material.color.setHex(colorHex);
+  }
+
+  clearStoryWaypoint() {
+    if (!this.storyWaypoint) return;
+    this.storyWaypoint.active = false;
+    this.storyWaypoint.group.visible = false;
+    for (let i = 0; i < this.storyWaypoint.chevrons.length; i++) this.storyWaypoint.chevrons[i].visible = false;
+  }
+
+  focusCameraTo(targetPos, durationSec = 3.2, fromPos = null, fromLook = null, onDone = null) {
+    if (!this.storyCamGlide) return;
+    this.stopDroneTour(); this.stopBoulevardCabRide(); this.setGuidePhase('idle');
+    this.storyCamGlide.active = true;
+    this.storyCamGlide.time = 0;
+    this.storyCamGlide.dur = Math.max(0.8, durationSec);
+    if (fromPos) this.storyCamGlide.fromPos.set(fromPos.x, fromPos.y, fromPos.z);
+    else this.storyCamGlide.fromPos.copy(this.camera.position);
+    this.storyCamGlide.toPos.copy(this.playerPos);
+    if (fromLook) this.storyCamGlide.fromLook.set(fromLook.x, fromLook.y, fromLook.z);
+    else this.storyCamGlide.fromLook.set(targetPos.x, targetPos.y, targetPos.z);
+    this.storyCamGlide.toLook.set(targetPos.x, targetPos.y, targetPos.z);
+    this.storyCamGlide.onDone = typeof onDone === 'function' ? onDone : null;
+  }
+
+  releaseStoryCamera() {
+    if (this.storyCamGlide) {
+      this.storyCamGlide.active = false;
+      this.storyCamGlide.onDone = null;
+    }
+    this.exitStoryChoiceCamera();
+    if (!this.drivingBmw && !this.ridingTrain && !this.grandFinale.active) {
+      this.camera.position.copy(this.playerPos);
+      this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
+    }
+  }
+
+  teleportToCoords(x, z, yaw = 0, upperFloor = false) {
+    this.stopDroneTour(); this.stopBoulevardCabRide();
+    if (this.drivingBmw) this.exitBmwDrive();
+    if (this.ridingTrain) this.exitParisTrainRide(false);
+    this.setGuidePhase('idle');
+    this.inHouseUpperFloor = Boolean(upperFloor);
+    this.playerFloorY = upperFloor ? 4.65 : 0;
+    this.playerPos.set(x, this.playerFloorY + 1.68, z);
+    this.resolveCollisions(this.playerPos);
+    this.targetYaw = yaw; this.playerYaw = yaw;
+    this.targetPitch = 0.02; this.playerPitch = 0.02;
+    this.camera.position.copy(this.playerPos);
+    this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
+    this.updateZoneCulling(true);
   }
 
   /* ==================== BMW COCKPIT CONTROLS (WHEEL + PEDALS + SPORT + CAMERA) ==================== */
@@ -3718,7 +3847,7 @@ export class LouvreParisWorld3D {
         if (this.guidePhase === 'walking') this.setGuidePhase('idle');
         this.stopDroneTour(); this.stopBoulevardCabRide();
       }
-      if (e.code === 'KeyE' && this.nearestInteractable && this.callbacks.onInteract) this.callbacks.onInteract(this.nearestInteractable.id);
+      if (e.code === 'KeyE' && !document.body.classList.contains('story-mode-active') && this.nearestInteractable && this.callbacks.onInteract) this.callbacks.onInteract(this.nearestInteractable.id);
       if (e.code === 'KeyF' && this.drivingBmw) this.exitBmwDrive();
       if (e.code === 'KeyZ') this.setZoom(!this.zoomed);
     });
@@ -4079,15 +4208,64 @@ export class LouvreParisWorld3D {
     }
 
     if (this.destinationBeacon) {
-      this.destinationBeacon.visible = this.beaconEnabled && (isOutdoor || this.playerPos.z < -6);
+      const storyOwnsBeacon = Boolean(this.storyWaypoint && this.storyWaypoint.active);
+      this.destinationBeacon.visible = !storyOwnsBeacon && this.beaconEnabled && (isOutdoor || this.playerPos.z < -6);
       if (this.destinationBeacon.visible) {
         this.destinationBeacon.position.set(0, isOutdoor ? 41 : 5, isOutdoor ? 7.0 : -93);
         this.destinationBeacon.material.opacity = (isOutdoor ? 0.2 : 0.14) + Math.sin(t * 2.4) * 0.06;
       }
     }
 
-    // ---- 2. PC-STYLE CINEMATIC CHOICE ZOOM-OUT, GRAND FINALE FILM, TRAIN, BMW & FREE WALK ----
-    if (this.grandFinale.active && !this.portalPaused && !this.orientationPaused) {
+    // Pooled 3D Diegetic Story Waypoint Beacon + Directional Road/Floor Chevrons (ZERO per-frame GC!)
+    if (this.storyWaypoint && this.storyWaypoint.active) {
+      const sw = this.storyWaypoint;
+      sw.diamond.rotation.y = t * 2.1;
+      sw.diamond.position.y = 3.0 + Math.sin(t * 3.2) * 0.35;
+      const pulse = 1 + ((t * 0.85) % 1) * 1.15;
+      sw.ring.scale.setScalar(pulse);
+      sw.ring.material.opacity = (1 - ((t * 0.85) % 1)) * 0.72;
+      sw.beam.material.opacity = 0.24 + Math.sin(t * 2.6) * 0.08;
+
+      const ox = this.drivingBmw ? this.bmwPos.x : this.ridingTrain ? 3.35 : this.playerPos.x;
+      const oz = this.drivingBmw ? this.bmwPos.z : this.ridingTrain ? this.trainZ : this.playerPos.z;
+      const dx = sw.pos.x - ox, dz = sw.pos.z - oz;
+      const dist = Math.hypot(dx, dz);
+      const yawTo = Math.atan2(dx, dz);
+      const sameFloor = Math.abs((this.playerFloorY || 0) - sw.pos.y) < 2.2;
+      const stepDist = dist > 55 ? 8.5 : dist > 20 ? 4.2 : 2.2;
+      for (let i = 0; i < sw.chevrons.length; i++) {
+        const ch = sw.chevrons[i];
+        const dAlong = (i + 1) * stepDist + ((t * 4.5) % stepDist);
+        if (!sameFloor || dist < 4.5 || dAlong >= dist - 2.2) {
+          ch.visible = false;
+        } else {
+          const frac = dAlong / dist;
+          ch.visible = true;
+          ch.position.set(ox + dx * frac, sw.pos.y + 0.09, oz + dz * frac);
+          ch.rotation.y = yawTo;
+          ch.material.opacity = Math.max(0.12, (1 - i / sw.chevrons.length) * 0.65);
+        }
+      }
+    }
+
+    // ---- 2. PC-STYLE CINEMATIC GLIDE, CHOICE ZOOM-OUT, GRAND FINALE FILM, TRAIN, BMW & FREE WALK ----
+    if (this.storyCamGlide && this.storyCamGlide.active && !this.portalPaused && !this.orientationPaused) {
+      this.storyCamGlide.time += dt;
+      const rawP = Math.min(1, this.storyCamGlide.time / this.storyCamGlide.dur);
+      const ease = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
+      _TMP_V1.lerpVectors(this.storyCamGlide.fromPos, this.storyCamGlide.toPos, ease);
+      _TMP_V2.lerpVectors(this.storyCamGlide.fromLook, this.storyCamGlide.toLook, ease);
+      this.camera.position.copy(_TMP_V1);
+      this.camera.lookAt(_TMP_V2);
+      if (rawP >= 1) {
+        const cb = this.storyCamGlide.onDone;
+        this.storyCamGlide.active = false;
+        this.storyCamGlide.onDone = null;
+        this.camera.position.copy(this.playerPos);
+        this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
+        if (cb) cb();
+      }
+    } else if (this.grandFinale.active && !this.portalPaused && !this.orientationPaused) {
       this.grandFinale.time += dt;
       const p = Math.min(1, this.grandFinale.time / this.grandFinale.dur);
       // Sweeping cinematic flight: rises out of Cour Napoléon past glowing waterfalls & Pyramid up toward the 3D Drone Light Show!

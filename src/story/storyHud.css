@@ -1,0 +1,504 @@
+/* =========================================================================
+ *  MINIMALIST AAA PC-GAME STORY HUD (src/story/storyHud.css v34)
+ *  - Keeps 90% of the viewport pure 3D Paris & Musée du Louvre in Story Mode
+ *  - Hides ALL legacy sandbox clutter cleanly while preserving Free Roam 100%
+ *  - Full Desktop (1280x800) & Mobile Landscape (844x390) zero-overlap polish
+ * ========================================================================= */
+
+/* ==================== KILL LEGACY SANDBOX CLUTTER IN STORY MODE ==================== */
+body.story-mode-active .game-topbar,
+body.story-mode-active .cat-guide-card,
+body.story-mode-active .minimap-widget,
+body.story-mode-active .pro-tools-tray,
+body.story-mode-active .proximity-prompt {
+  display: none !important;
+}
+
+/* Hide Story HUD automatically during Private Gate, Personal Letter, Rotate Lock, Cinema/Choice/Finale */
+body.gate-locked .sd-hud-root,
+body.portal-open .sd-hud-root,
+body.rotate-locked .sd-hud-root,
+body.freeroam-mode-active .sd-hud-root {
+  display: none !important;
+}
+
+body.story-choice-active .sd-mission-card,
+body.story-choice-active .sd-interact-pill,
+body.story-choice-active .sd-subtitle-bar,
+body.story-choice-active .sd-pause-btn,
+body.grand-finale-active .sd-mission-card,
+body.grand-finale-active .sd-interact-pill,
+body.grand-finale-active .sd-subtitle-bar,
+body.grand-finale-active .sd-pause-btn,
+body.sd-cutscene-active .sd-mission-card,
+body.sd-cutscene-active .sd-interact-pill {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.sd-hud-root {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+  font-family: var(--font-body, 'Cairo', sans-serif);
+}
+
+/* ==================== 1. TOP-RIGHT COMPACT MISSION TRACKER CARD ==================== */
+.sd-mission-card {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  width: min(360px, calc(100vw - 88px));
+  padding: 11px 15px 10px;
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgba(13, 12, 20, 0.84), rgba(24, 18, 12, 0.82));
+  border: 1px solid rgba(245, 199, 107, 0.48);
+  border-right: 3.5px solid #f5c76b;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: auto;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.sd-mission-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.sd-chapter-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f6dc9b;
+  letter-spacing: 0.02em;
+}
+
+.sd-dist-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #8ee4ff;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(118, 208, 255, 0.14);
+  border: 1px solid rgba(118, 208, 255, 0.36);
+  white-space: nowrap;
+}
+
+.sd-objective-line {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #fff6dc;
+  line-height: 1.48;
+  margin: 0 0 8px;
+}
+
+.sd-progress-track {
+  width: 100%;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 245, 224, 0.12);
+  overflow: hidden;
+}
+
+.sd-progress-fill {
+  height: 100%;
+  width: 12.5%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d69c36, #ffe399);
+  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ==================== 2. SINGLE DISCREET PAUSE BUTTON (TOP-LEFT) ==================== */
+.sd-pause-btn {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  pointer-events: auto;
+  background: rgba(13, 12, 20, 0.82);
+  border: 1px solid rgba(245, 199, 107, 0.45);
+  color: #fff3cf;
+  font-size: 1.25rem;
+  line-height: 1;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease, opacity 0.3s ease;
+}
+
+.sd-pause-btn:hover {
+  transform: scale(1.05);
+  border-color: #ffe399;
+  background: rgba(34, 26, 16, 0.92);
+}
+
+/* ==================== 3. CONTEXTUAL PROXIMITY INTERACT PILL ([E] / TAP) ==================== */
+.sd-interact-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%) translateY(14px);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  background: linear-gradient(135deg, rgba(22, 17, 10, 0.94), rgba(44, 32, 16, 0.94));
+  border: 1.5px solid rgba(255, 224, 138, 0.82);
+  color: #fff8e2;
+  font-family: var(--font-body, 'Cairo', sans-serif);
+  font-size: 0.9rem;
+  font-weight: 700;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62), 0 0 26px rgba(245, 199, 107, 0.26);
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s ease;
+}
+
+.sd-interact-pill.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.sd-interact-pill:hover {
+  border-color: #ffffff;
+  background: linear-gradient(135deg, rgba(46, 34, 16, 0.96), rgba(68, 48, 20, 0.96));
+}
+
+.sd-key-cap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #ffe7a3, #d99f36);
+  color: #161008;
+  font-family: var(--font-en, 'Cinzel', serif);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+/* Move contextual pill higher when driving BMW so it never touches the BMW speedometer bar */
+body.bmw-driving .sd-interact-pill {
+  bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ==================== 4. NON-BLOCKING CINEMATIC BOTTOM SUBTITLES ==================== */
+.sd-subtitle-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%) translateY(16px);
+  width: min(680px, calc(100vw - 220px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(10, 9, 16, 0.82), rgba(8, 7, 12, 0.9));
+  border: 1px solid rgba(245, 199, 107, 0.34);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.38s ease, transform 0.38s ease, visibility 0.38s ease;
+}
+
+.sd-subtitle-bar.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+body.sd-cutscene-active .sd-subtitle-bar {
+  bottom: calc(8.4vh + 10px);
+  width: min(760px, calc(100vw - 48px));
+}
+
+body.bmw-driving .sd-subtitle-bar {
+  bottom: auto;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  width: min(440px, calc(100vw - 440px));
+}
+
+.sd-sub-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #f5c76b;
+  flex-shrink: 0;
+}
+
+.sd-sub-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: right;
+  min-width: 0;
+}
+
+.sd-sub-speaker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f6dc9b;
+}
+
+.sd-sub-text {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #fdf6e6;
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* ==================== CLEAN PC-STYLE PAUSE MENU OVERLAY ==================== */
+.sd-pause-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(6, 7, 14, 0.76);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+
+.sd-pause-overlay.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.sd-pause-card {
+  width: min(100%, 460px);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px 22px 20px;
+  border-radius: 24px;
+  text-align: center;
+  background: linear-gradient(165deg, rgba(18, 16, 28, 0.96), rgba(14, 11, 18, 0.98));
+  border: 1.5px solid rgba(245, 199, 107, 0.55);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.82), 0 0 40px rgba(245, 199, 107, 0.14);
+}
+
+.sd-pause-kicker {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f6dc9b;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(245, 199, 107, 0.14);
+  border: 1px solid rgba(245, 199, 107, 0.38);
+  margin-bottom: 8px;
+}
+
+.sd-pause-title {
+  font-family: var(--font-display, 'Amiri', serif);
+  font-size: 1.6rem;
+  color: #fff5d6;
+  margin: 0 0 6px;
+}
+
+.sd-pause-sub {
+  font-size: 0.8rem;
+  color: rgba(244, 234, 212, 0.78);
+  margin: 0 0 16px;
+  line-height: 1.5;
+}
+
+.sd-pause-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sd-pause-action {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  cursor: pointer;
+  font-family: var(--font-body, 'Cairo', sans-serif);
+  font-size: 0.86rem;
+  font-weight: 700;
+  border: 1px solid rgba(238, 210, 138, 0.34);
+  background: rgba(255, 245, 224, 0.05);
+  color: #fdf5e4;
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.sd-pause-action:hover {
+  transform: translateY(-1px);
+  border-color: #ffe399;
+  background: rgba(245, 199, 107, 0.16);
+}
+
+.sd-pause-action.primary {
+  background: linear-gradient(135deg, #f5c76b, #c78d2b);
+  color: #171108;
+  border-color: #fff0bf;
+}
+
+.sd-pause-action.accent-free {
+  background: linear-gradient(135deg, rgba(118, 208, 255, 0.2), rgba(142, 232, 194, 0.16));
+  border-color: rgba(142, 232, 194, 0.58);
+  color: #e6fff4;
+}
+
+.sd-pause-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sd-pause-action.subtle {
+  font-size: 0.78rem;
+  padding: 9px 10px;
+  color: rgba(248, 238, 214, 0.88);
+}
+
+/* ==================== ENDING CERTIFICATE OVERLAY (AUTO-FINALE CLIMAX) ==================== */
+.sd-ending-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 255;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(6, 7, 14, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.4s ease, visibility 0.4s ease;
+}
+
+.sd-ending-overlay.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.sd-ending-card {
+  width: min(100%, 620px);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 26px 24px 22px;
+  border-radius: 26px;
+  text-align: center;
+  background: linear-gradient(160deg, rgba(24, 18, 30, 0.96), rgba(14, 11, 18, 0.98));
+  border: 1.5px solid rgba(245, 199, 107, 0.65);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.85), 0 0 50px rgba(245, 199, 107, 0.18);
+}
+
+.sd-ending-title {
+  font-family: var(--font-display, 'Amiri', serif);
+  font-size: 1.72rem;
+  color: #fff4d2;
+  margin: 8px 0 6px;
+}
+
+.sd-ending-sub {
+  font-size: 0.86rem;
+  color: rgba(246, 236, 214, 0.86);
+  line-height: 1.62;
+  margin-bottom: 14px;
+}
+
+.sd-ending-quote {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(245, 199, 107, 0.1);
+  border: 1px solid rgba(245, 199, 107, 0.42);
+  font-family: var(--font-display, 'Amiri', serif);
+  font-size: 1.18rem;
+  color: #fff6dc;
+  line-height: 1.75;
+  margin: 0 0 14px;
+}
+
+.sd-ending-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 14px;
+}
+
+/* ==================== MOBILE LANDSCAPE (844x390) ULTRA-CLEAN CONSOLE POLISH ==================== */
+@media (max-height: 540px) and (orientation: landscape) {
+  .sd-mission-card {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    width: min(305px, 46vw);
+    padding: 7px 11px 7px;
+    border-radius: 13px;
+  }
+  .sd-chapter-tag, .sd-dist-badge { font-size: 0.62rem; }
+  .sd-objective-line { font-size: 0.74rem; margin-bottom: 5px; line-height: 1.35; }
+  .sd-pause-btn {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    width: 38px;
+    height: 38px;
+    font-size: 1.1rem;
+    border-radius: 11px;
+  }
+  .sd-interact-pill {
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    padding: 7px 14px;
+    font-size: 0.76rem;
+    gap: 7px;
+  }
+  .sd-key-cap { min-width: 22px; height: 22px; font-size: 0.68rem; }
+  .sd-subtitle-bar {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    width: min(490px, calc(100vw - 230px));
+    padding: 7px 12px;
+    gap: 9px;
+    border-radius: 13px;
+  }
+  body.bmw-driving .sd-subtitle-bar {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    width: min(320px, 40vw);
+  }
+  .sd-sub-avatar { width: 30px; height: 30px; }
+  .sd-sub-speaker { font-size: 0.64rem; }
+  .sd-sub-text { font-size: 0.72rem; line-height: 1.38; }
+  .sd-pause-card { padding: 14px 16px; max-width: 430px; }
+  .sd-pause-title { font-size: 1.25rem; }
+  .sd-pause-action { padding: 8px 10px; font-size: 0.76rem; }
+  .sd-ending-card { padding: 14px 18px; }
+  .sd-ending-title { font-size: 1.3rem; }
+  .sd-ending-quote { font-size: 0.98rem; padding: 10px 12px; }
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .sd-subtitle-bar { width: calc(100vw - 28px); bottom: calc(106px + env(safe-area-inset-bottom, 0px)); }
+  .sd-interact-pill { bottom: calc(174px + env(safe-area-inset-bottom, 0px)); font-size: 0.8rem; padding: 8px 14px; }
+}

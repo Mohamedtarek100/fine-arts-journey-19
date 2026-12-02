@@ -8,7 +8,7 @@
  * ========================================================================= */
 
 const ASSET_CACHE = 'yomna-assets-v1';
-const SHELL_CACHE = 'yomna-shell-v33';
+const SHELL_CACHE = 'yomna-shell-v34';
 
 const HEAVY_ASSET_RE = /\.(glb|gltf|hdr|wasm|webp|jpe?g|png|mp3|ogg|svg)$/i;
 const SHELL_ASSET_RE = /(\/|\.(html?|js|css|webmanifest))$/i;
@@ -16,7 +16,13 @@ const SHELL_ASSET_RE = /(\/|\.(html?|js|css|webmanifest))$/i;
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE).then((cache) =>
-      cache.addAll(['./', './index.html', './manifest.webmanifest']).catch(() => {})
+      cache.addAll([
+        './',
+        './index.html',
+        './manifest.webmanifest',
+        './src/story/StoryDirector.js',
+        './src/story/storyHud.css',
+      ]).catch(() => {})
     )
   );
   self.skipWaiting();

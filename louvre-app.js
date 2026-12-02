@@ -13,7 +13,8 @@
 
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=24';
-import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=33';
+import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=34';
+import { StoryDirector } from './src/story/StoryDirector.js?v=34';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
@@ -657,6 +658,13 @@ function bootstrap() {
   const familyRoles = roles.filter((r) => !r.isHonoree);
   let activeRole = roles[0];
   let shownWelcomeOnce = false;
+  let storyEnteredOnce = false;
+  const bridgeBus = new Map();
+  const emitBridge = (ev, payload) => {
+    const set = bridgeBus.get(ev);
+    if (set) set.forEach((fn) => { try { fn(payload); } catch { /* ignore */ } });
+  };
+  let storyDirector = null;
   let wishIdx = 0;
   let currentSlideIdx = 0;
   let filterIdx = 0;
@@ -853,7 +861,7 @@ function bootstrap() {
   };
   const closeAllModals = () => {
     document.querySelectorAll('.museum-modal.open').forEach((m) => closeModal(m.id));
-    closeStoryChoiceOverlay(true);
+    if (!storyDirector || storyDirector.mode !== 'story') closeStoryChoiceOverlay(true);
   };
 
   document.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
@@ -898,11 +906,13 @@ function bootstrap() {
       const anas = isAnasActive();
       const guideAr = anas ? 'أنس حبيب' : 'القطة بوبس';
       if (active) {
+        emitBridge('onEnterBMW', { active: true });
         showToast(
           `🚗 ${anas ? 'ركب أنس حبيب' : 'ركبت القطة بوبس'} بجانبك داخل سيارة BMW. تحكّم بالدريكسيون ودواستَي البنزين والفرامل (أو WASD)، واضغط «انزل من BMW» عند الوصول.`,
           5600
         );
       } else {
+        emitBridge('onExitBMW', { active: false });
         resetBmwCockpitInputs();
         const targetIdx = typeof stopIdx === 'number' ? stopIdx : world.currentWaypointIdx;
         const stop = wp || STORY_WAYPOINTS[targetIdx] || STORY_WAYPOINTS[0];
@@ -922,9 +932,11 @@ function bootstrap() {
       const anas = isAnasActive();
       const guideAr = anas ? 'أنس حبيب' : 'القطة بوبس';
       if (active) {
+        emitBridge('onEnterTrain', { active: true, dest });
         const destAr = dest === 'louvre' ? 'ساحة الهرم الزجاجي بمتحف اللوفر مباشرة' : 'محطة الشانزليزيه وقوس النصر';
         showToast(`🚆 انطلق قطار باريس السريع على القضبان معك ومع ${guideAr} نحو ${destAr}.`, 5200);
       } else {
+        emitBridge('onExitTrain', { active: false, dest });
         if (trainSpeedVal) trainSpeedVal.textContent = '0';
         const targetIdx = typeof stopIdx === 'number' ? stopIdx : world.currentWaypointIdx;
         const stop = wp || STORY_WAYPOINTS[targetIdx] || STORY_WAYPOINTS[0];
@@ -1212,8 +1224,9 @@ function bootstrap() {
     try { window.localStorage.setItem(WALL_PAINTING_KEY, paintCanvas.toDataURL('image/png')); } catch { /* ignore */ }
     markDiscovered('easel');
     closeModal('studio-wall-modal');
-    world.teleportToWaypoint(6, false);
+    if (!storyDirector || storyDirector.mode !== 'story') world.teleportToWaypoint(6, false);
     audio.chime();
+    emitBridge('onAtelierHung');
     showToast('🖼️ تم تعليق لوحتك مباشرة داخل الإطار الذهبي على جدار متحف اللوفر أمامك. ✨', 5600);
   });
   document.getElementById('lw-download-btn').addEventListener('click', () => {
@@ -1243,6 +1256,7 @@ function bootstrap() {
     world.tossWishingCoin(); audio.coinSplash(); markDiscovered('fountain');
     const msg = FOUNTAIN_WISHES[wishIdx % FOUNTAIN_WISHES.length]; wishIdx++;
     showToast(msg, 5600); audio.speakAr(msg);
+    emitBridge('onFountainCoinTossed');
   };
 
   const toggleUV = () => {
@@ -1287,6 +1301,7 @@ function bootstrap() {
     const ch = SITE_CONFIG.chapters.find((c) => c.id === chapterId);
     if (!ch) return;
     markDiscovered(chapterId); audio.chime();
+    emitBridge('onPaintingViewed', { id: chapterId });
     document.getElementById('art-kicker').textContent = `التحفة ${ch.number} • متحف اللوفر — ${ch.eraAr}`;
     document.getElementById('art-title-ar').textContent = ch.titleAr;
     document.getElementById('art-title-en').textContent = ch.titleEn;
@@ -1416,7 +1431,10 @@ function bootstrap() {
 
   const setBlownState = (blown) => {
     candlesBlown = blown; world.triggerCakeCelebration(blown);
-    if (blown) { audio.chime(); cmStatus.textContent = SITE_CONFIG.finale.candlesBlownStatusAr; cmBlowLabel.textContent = SITE_CONFIG.finale.buttonAfterAr; cmWishBox.classList.add('open'); cmWishBox.setAttribute('aria-hidden', 'false'); }
+    if (blown) {
+      audio.chime(); cmStatus.textContent = SITE_CONFIG.finale.candlesBlownStatusAr; cmBlowLabel.textContent = SITE_CONFIG.finale.buttonAfterAr; cmWishBox.classList.add('open'); cmWishBox.setAttribute('aria-hidden', 'false');
+      emitBridge('onCandlesBlown');
+    }
     else { cmStatus.textContent = SITE_CONFIG.finale.candlesLitStatusAr; cmBlowLabel.textContent = SITE_CONFIG.finale.buttonAr; }
   };
   document.getElementById('cm-blow-btn').addEventListener('click', () => setBlownState(!candlesBlown));
@@ -1475,6 +1493,7 @@ function bootstrap() {
     } else if (id === 'house-stairs') {
       const goUp = !world.inHouseUpperFloor;
       world.enterParisHouseBalcony(goUp);
+      emitBridge('onEnterHouseBalcony', { upper: goUp });
       audio.chime();
       showToast(
         goUp
@@ -1484,13 +1503,14 @@ function bootstrap() {
       );
     } else if (id === 'fountain') triggerCoinFountain();
     else if (id === 'easel') { audio.chime(); openModal('studio-wall-modal'); }
-    else if (id === 'vault') { markDiscovered('vault'); renderVaultModal(); audio.chime(); openModal('vault-modal'); }
+    else if (id === 'vault') { markDiscovered('vault'); renderVaultModal(); audio.chime(); openModal('vault-modal'); emitBridge('onFamilyBoxOpened'); }
     else if (id === 'manifesto') { audio.chime(); audio.speakAr(fm.quoteAr); openModal('manifesto-modal'); }
     else if (id === 'cake') { audio.chime(); openModal('cake-modal'); }
     else if (id === 'cake-scroll') {
       audio.chime();
       audio.speakAr('ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف');
       openModal('cake-scroll-modal');
+      emitBridge('onCakeScrollRead');
     } else if (id === 'love-locks') {
       audio.sparkleChime();
       openModal('love-locks-modal');
@@ -1498,10 +1518,12 @@ function bootstrap() {
       audio.chime();
       drawComfortJarNote(true);
       openModal('comfort-jar-modal');
+      emitBridge('onComfortJarDrawn');
     } else if (id === 'star-telescope') {
       audio.sparkleChime();
       openModal('telescope-modal');
       startTelescopeRender();
+      emitBridge('onTelescopeUsed');
     }
   }
   proximityBtn.addEventListener('click', () => { if (activeInteractId) handleInteract(activeInteractId); });
@@ -1747,6 +1769,8 @@ function bootstrap() {
       scLinkCallout.textContent = linkTxt;
       scLinkCallout.classList.toggle('panel-hidden', !linkTxt);
     }
+    if (scSkipBtn) scSkipBtn.classList.remove('panel-hidden');
+    if (scJournalBtn) scJournalBtn.classList.remove('panel-hidden');
     scPromptAr.textContent = ch.promptAr;
     scSubAr.textContent = ch.subAr;
 
@@ -1833,6 +1857,7 @@ function bootstrap() {
   });
 
   function maybeTriggerChapterAtWaypoint(wpIdx) {
+    if (storyDirector && storyDirector.mode === 'story') return;
     if (world.portalPaused || world.orientationPaused || world.drivingBmw || world.ridingTrain || world.grandFinale.active) return;
     if (document.querySelector('.museum-modal.open')) return;
     // Seamlessly auto-trigger Chapters 2..8 across EVERY Paris & Louvre landmark once on first arrival!
@@ -1907,7 +1932,11 @@ function bootstrap() {
         grandFinaleOverlay.setAttribute('aria-hidden', 'true');
       }
       if (!suppressEndingOnFinaleStop) {
-        openEndingModal(endingId || computeDominantEndingId());
+        if (storyDirector && storyDirector.mode === 'story') {
+          emitBridge('onFinaleFinished', { endingId: endingId || computeDominantEndingId() });
+        } else {
+          openEndingModal(endingId || computeDominantEndingId());
+        }
       }
       suppressEndingOnFinaleStop = false;
     }
@@ -1995,6 +2024,7 @@ function bootstrap() {
     cjDrawBtn.addEventListener('click', () => {
       drawComfortJarNote(true);
       audio.sparkleChime();
+      emitBridge('onComfortJarDrawn');
     });
   }
 
@@ -2018,6 +2048,7 @@ function bootstrap() {
         if (llPrayerText) llPrayerText.textContent = lk.prayerAr;
         audio.sparkleChime();
         audio.speakAr(lk.prayerAr);
+        emitBridge('onLocksInspected', { id: lk.id, count: unlockedLocks.size });
       });
       return b;
     });
@@ -2139,6 +2170,10 @@ function bootstrap() {
   // ==================== NEW V32 PRO TOOLS: STORY CHOICES, DRONE SHOW, FINALE, LOVE LOCKS, JAR, TELESCOPE & AMBIENCE ====================
   const openNextStoryChoiceOrEnding = () => {
     toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+    if (storyDirector) {
+      storyDirector.setMode('story');
+      return;
+    }
     const nextIdx = storySelections.findIndex((s) => !s);
     if (nextIdx >= 0) {
       openStoryChoice(nextIdx, true);
@@ -2789,6 +2824,13 @@ function bootstrap() {
   const launchActive3DExperience = () => {
     world.setPortalPaused(false);
     world.setOrientationPaused(false);
+    if (storyDirector && storyDirector.mode === 'story') {
+      if (!storyEnteredOnce) {
+        storyEnteredOnce = true;
+        emitBridge('onGameEntered');
+      }
+      return;
+    }
     if (!shownWelcomeOnce) {
       shownWelcomeOnce = true;
       refreshWelcomeCopy();
@@ -2857,7 +2899,9 @@ function bootstrap() {
     gateBusy = false;
     enteredPin = '';
     shownWelcomeOnce = false;
+    storyEnteredOnce = false;
     closeAllModals();
+    emitBridge('onGateLocked');
     toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
     world.setPortalPaused(true);
     world.setOrientationPaused(false);
@@ -3030,6 +3074,87 @@ function bootstrap() {
     document.body.classList.add('portal-open');
     world.setPortalPaused(true); world.pauseGuidedTour(); world.stopDroneTour(); world.stopBoulevardCabRide();
   });
+
+  // ==================== CLEAN MODULAR STORY DIRECTOR BRIDGE (window.JourneyWorldBridge) ====================
+  window.JourneyWorldBridge = {
+    getPlayerPosition: () => {
+      const px = world.drivingBmw ? world.bmwPos.x : world.ridingTrain ? 3.35 : world.playerPos.x;
+      const pz = world.drivingBmw ? world.bmwPos.z : world.ridingTrain ? world.trainZ : world.playerPos.z;
+      return { x: px, y: world.playerPos.y, z: pz };
+    },
+    getBmwPosition: () => ({ x: world.bmwPos.x, y: 0, z: world.bmwPos.z }),
+    getTrainPosition: () => ({ x: 3.35, y: 0, z: world.trainZ }),
+    isInBMW: () => Boolean(world.drivingBmw),
+    isInTrain: () => Boolean(world.ridingTrain),
+    isInHouseUpperFloor: () => Boolean(world.inHouseUpperFloor),
+    getActiveRole: () => activeRole,
+    isPortalOrGateActive: () => !gateUnlocked || !portal.classList.contains('hidden') || document.body.classList.contains('rotate-locked'),
+    isModalOpen: () => Boolean(document.querySelector('.museum-modal.open')),
+    isStandalonePwa: () => isStandalonePwa(),
+    setWaypoint: (x, y, z, colorHex) => world.setStoryWaypoint(x, y, z, colorHex),
+    clearWaypoint: () => world.clearStoryWaypoint(),
+    focusCameraTo: (targetPos, durationSec, fromPos, fromLook, onDone) => world.focusCameraTo(targetPos, durationSec, fromPos, fromLook, onDone),
+    enterChoiceCamera: () => world.enterStoryChoiceCamera(),
+    releaseCamera: () => world.releaseStoryCamera(),
+    teleportTo: (x, z, yaw, upperFloor) => world.teleportToCoords(x, z, yaw, upperFloor),
+    setTimeOfDay: (mode) => world.setTimeOfDay(mode),
+    setUVMode: (on) => {
+      world.setUVMode(Boolean(on));
+      uvTopBtn.setAttribute('aria-pressed', String(Boolean(on)));
+      uvTrayBtn.setAttribute('aria-pressed', String(Boolean(on)));
+    },
+    closeAllModals: () => closeAllModals(),
+    setMode: () => {},
+    showToast: (msg, dur) => showToast(msg, dur),
+    showConsequencePill: (msg) => showConsequenceBanner(msg),
+    speakAr: (txt) => audio.speakAr(txt),
+    playSound: (kind) => {
+      if (kind === 'chime') audio.chime();
+      else if (kind === 'sparkle') audio.sparkleChime();
+      else if (kind === 'choiceOpen') audio.choiceOpen();
+      else if (kind === 'choiceConfirm') audio.choiceConfirm();
+      else if (kind === 'meow') audio.meow();
+      else if (kind === 'carHorn') audio.carHorn();
+      else if (kind === 'trainHorn') audio.trainHorn();
+    },
+    triggerFinaleShow: (endingId) => startGrandFinaleExperience(endingId),
+    openFeature: (featureId, arg) => {
+      if (featureId === 'exitBmw') { if (world.drivingBmw) world.exitBmwDrive(); return true; }
+      if (featureId === 'toggleAudio') {
+        const on = audio.toggleMusic();
+        audioBtn.setAttribute('aria-pressed', String(on));
+        audioBtn.textContent = on ? '🔊 موسيقى باريس: شغّالة' : '🔇 موسيقى باريس: متوقفة';
+        return on;
+      }
+      if (featureId === 'cycleQuality') {
+        qIdx = (qIdx + 1) % qualityModes.length;
+        world.setQualityMode(qualityModes[qIdx].id);
+        qualityBtn.textContent = qualityModes[qIdx].label;
+        return qualityModes[qIdx].label;
+      }
+      if (featureId === 'installPwa') {
+        if (deferredInstallPrompt) { deferredInstallPrompt.prompt(); deferredInstallPrompt = null; }
+        else openModal('ios-install-modal');
+        return true;
+      }
+      if (featureId === 'switchCode') { lockAccessGate(); return true; }
+      if (featureId === 'downloadEndingCert') { downloadEndingCertificatePng(arg || STORY_ENDINGS.artist); return true; }
+      handleInteract(featureId);
+      return true;
+    },
+    on: (ev, fn) => {
+      if (!bridgeBus.has(ev)) bridgeBus.set(ev, new Set());
+      bridgeBus.get(ev).add(fn);
+    },
+    off: (ev, fn) => {
+      const set = bridgeBus.get(ev);
+      if (set) set.delete(fn);
+    },
+    emit: (ev, payload) => emitBridge(ev, payload),
+  };
+
+  storyDirector = new StoryDirector(window.JourneyWorldBridge);
+  window.JourneyStoryDirector = storyDirector;
 
   // Restore verified session smoothly on page reload (never exposes other names!)
   try {
