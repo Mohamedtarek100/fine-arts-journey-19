@@ -71,10 +71,11 @@ import {
   createLouvreSignTexture,
   createPawPrintTexture,
   createBmwRoundelTexture,
+  createBmwLicensePlateTexture,
   createSkyBannerTexture,
   createTrainLiveryTexture,
   createCakeScrollTexture,
-} from './louvre-assets.js?v=30';
+} from './louvre-assets.js?v=31';
 
 export const BMW_PAINTS = [
   { id: 'sapphire', labelAr: 'أزرق ياقوتي BMW', hex: 0x0b3b78 },
@@ -321,7 +322,11 @@ export class LouvreParisWorld3D {
     this.uvMode = false;
     this.zoomed = false;
     this.portalPaused = true;
+    this.orientationPaused = false;
+    this.heavyAssetsStarted = false;
+    this.renderedInitialIdleFrame = false;
     this.portalTickAccum = 0;
+    this.fontRedrawTextures = [];
 
     // Adaptive FPS Watchdog (3-second rolling window -> auto step-down DPR / post-processing if FPS < 32)
     this.dprCeiling = this.isMobile ? 1.15 : 1.5;
@@ -429,6 +434,7 @@ export class LouvreParisWorld3D {
     this.hdriMaps = { sunset: null, day: null, night: null };
 
     this.isLooking = false;
+    this.lookPointerId = null;
     this.lookStart = { x: 0, y: 0 };
     this.dragMoved = 0;
     this.interactables = [];
@@ -443,6 +449,8 @@ export class LouvreParisWorld3D {
 
     this.catMixer = null; this.catBoneInfo = {}; this.catLoaded = false;
     this.catStride = 0; this.catStepAccum = 0; this.catState = 'guide'; this.catStateTimer = 0; this.catStateDur = 10;
+    this.catManualAction = false;
+    this.catBlend = { walk: 0, groom: 0, play: 0 };
     this.pawPrints = []; this.pawIdx = 0;
 
     this.anasMixer = null; this.anasWalkAction = null; this.anasIdleAction = null; this.anasCurAnim = 'idle'; this.anasLoaded = false;
@@ -632,17 +640,37 @@ export class LouvreParisWorld3D {
     this.freezeStaticTree(this.louvreInteriorGroup);
     this.updateZoneCulling(true);
 
+    // Re-render Arabic canvas textures (sky banners, parchment scrolls) once Google Fonts finish loading!
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        for (let i = 0; i < this.fontRedrawTextures.length; i++) {
+          const fn = this.fontRedrawTextures[i]?.userData?.redraw;
+          if (typeof fn === 'function') fn();
+        }
+      }).catch(() => {});
+    }
+
+    this.setTimeOfDay('sunset');
+    this.updateFollowingShadowFrustum(true);
+    this.bindEvents();
+    if (!this.callbacks.deferHeavyLoad) this.startHeavyAssets();
+    if (this.callbacks.onReady) this.callbacks.onReady();
+    this.animate();
+  }
+
+  startHeavyAssets() {
+    if (this.heavyAssetsStarted) return;
+    this.heavyAssetsStarted = true;
     // Load Real Photographic HDRI Skyboxes (Sunset, Day, Night) + Draco Hero BMW & Realistic Traffic + Rigged Guides
     this.loadRealHDRISkyboxes();
     this.loadHeroBMWAndRealisticTraffic();
     this.loadOptimizedMocapHumanVisitorsAndAnasGuide();
     this.loadAnatomicallyFixedBobsPersianCat();
+  }
 
-    this.setTimeOfDay('sunset');
-    this.updateFollowingShadowFrustum(true);
-    this.bindEvents();
-    if (this.callbacks.onReady) this.callbacks.onReady();
-    this.animate();
+  setOrientationPaused(paused) {
+    this.orientationPaused = Boolean(paused);
+    if (!this.orientationPaused) this.renderer.shadowMap.needsUpdate = true;
   }
 
   freezeStaticTree(root) {
@@ -1229,6 +1257,7 @@ export class LouvreParisWorld3D {
       dummy.position.set(x, 5.04, z); dummy.updateMatrix(); glassInst.setMatrixAt(i, dummy.matrix);
       dummy.position.set(x, 5.45, z); dummy.updateMatrix(); capInst.setMatrixAt(i, dummy.matrix);
       dummy.position.set(x, 5.02, z); dummy.updateMatrix(); bulbInst.setMatrixAt(i, dummy.matrix);
+      this.circleColliders.push({ x, z, r: 0.36 });
     });
     this.outdoorCityGroup.add(baseInst, poleInst, collarInst, glassInst, capInst, bulbInst);
 
@@ -1307,24 +1336,31 @@ export class LouvreParisWorld3D {
     baseModel.position.set(-fitCtr.x, -fitBox.min.y + 0.02, -fitCtr.z);
     baseModel.updateMatrixWorld(true);
 
-    // Safe attribute normalizer: converts Draco quantized/interleaved/indexed buffers into clean Float32 position+normal
-    const normalizeGeomForMerge = (rawGeo, worldMatrix) => {
+    // Safe attribute normalizer: converts Draco quantized/interleaved/indexed buffers into clean Float32 buffers (with optional UV preservation for badges & license plates!)
+    const normalizeGeomForMerge = (rawGeo, worldMatrix, keepUv = false) => {
       const src = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
       src.applyMatrix4(worldMatrix);
       if (!src.attributes.normal) src.computeVertexNormals();
       const posAttr = src.attributes.position;
       const norAttr = src.attributes.normal;
+      const uvAttr = keepUv ? src.attributes.uv : null;
       const count = posAttr.count;
       const pArr = new Float32Array(count * 3);
       const nArr = new Float32Array(count * 3);
+      const uArr = keepUv ? new Float32Array(count * 2) : null;
       for (let i = 0; i < count; i++) {
         pArr[i * 3] = posAttr.getX(i); pArr[i * 3 + 1] = posAttr.getY(i); pArr[i * 3 + 2] = posAttr.getZ(i);
         nArr[i * 3] = norAttr.getX(i); nArr[i * 3 + 1] = norAttr.getY(i); nArr[i * 3 + 2] = norAttr.getZ(i);
+        if (keepUv) {
+          uArr[i * 2] = uvAttr ? uvAttr.getX(i) : 0.5;
+          uArr[i * 2 + 1] = uvAttr ? uvAttr.getY(i) : 0.5;
+        }
       }
       src.dispose();
       const clean = new THREE.BufferGeometry();
       clean.setAttribute('position', new THREE.BufferAttribute(pArr, 3));
       clean.setAttribute('normal', new THREE.BufferAttribute(nArr, 3));
+      if (keepUv) clean.setAttribute('uv', new THREE.BufferAttribute(uArr, 2));
       return clean;
     };
 
@@ -1343,24 +1379,47 @@ export class LouvreParisWorld3D {
     const heroTailMat = new THREE.MeshStandardMaterial({ color: 0xff1c24, emissive: 0xff141e, emissiveIntensity: 2.3, roughness: 0.14 });
     const heroDarkMat = new THREE.MeshStandardMaterial({ color: 0x181b20, metalness: 0.45, roughness: 0.52 });
     const heroLeatherMat = new THREE.MeshStandardMaterial({ color: 0x3b261c, metalness: 0.06, roughness: 0.68 });
+    const bmwRoundelTex = createBmwRoundelTexture();
+    const bmwRoundelMat = new THREE.MeshPhysicalMaterial({
+      map: bmwRoundelTex, emissive: 0xffffff, emissiveMap: bmwRoundelTex, emissiveIntensity: 0.32,
+      roughness: 0.1, metalness: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.04, side: THREE.DoubleSide,
+    });
+    const bmwPlateTex = createBmwLicensePlateTexture();
+    const heroPlateMat = new THREE.MeshStandardMaterial({
+      map: bmwPlateTex, emissive: 0xffffff, emissiveMap: bmwPlateTex, emissiveIntensity: 0.18, roughness: 0.3, metalness: 0.12,
+    });
     this.bmwPaintMats.push(heroPaintMat);
     this.bmwBrakeMats.push(heroTailMat);
 
-    // ---- 1. MERGE HERO DRIVABLE BMW FROM 87 DRAW CALLS DOWN TO JUST 7 CLEAN DRAW CALLS! ----
-    const heroBuckets = { paint: [], glass: [], chrome: [], head: [], tail: [], leather: [], dark: [] };
+    // ---- 1. MERGE HERO DRIVABLE BMW INTO 9 CLEAN DRAW CALLS (KEEPING REAL UV-MAPPED BMW BADGES & PLATES!) ----
+    const heroBuckets = { paint: [], glass: [], chrome: [], head: [], tail: [], leather: [], dark: [], badge: [], plate: [] };
+    let frontBadgeAnchor = null, rearBadgeAnchor = null;
+    const meshBox = new THREE.Box3(), meshCtr = new THREE.Vector3();
     baseModel.traverse((o) => {
       if (!o.isMesh || !o.geometry) return;
       const n = (Array.isArray(o.material) ? o.material.map((m) => m?.name).join(' ') : o.material?.name) || '';
-      // Skip tiny hidden wheel-well screws/brake disks/calipers that waste ~44K tris unseen!
       if (/screws|break_disk|brake clipers/i.test(n)) return;
+      if (/bmw_badge/i.test(n)) {
+        meshBox.setFromObject(o); meshBox.getCenter(meshCtr);
+        if (Math.abs(meshCtr.x) < 0.38) {
+          if (meshCtr.z > 1.0 && (!frontBadgeAnchor || meshCtr.z > frontBadgeAnchor.z)) frontBadgeAnchor = meshCtr.clone();
+          if (meshCtr.z < -1.0 && (!rearBadgeAnchor || meshCtr.z < rearBadgeAnchor.z)) rearBadgeAnchor = meshCtr.clone();
+        }
+        heroBuckets.badge.push(normalizeGeomForMerge(o.geometry, o.matrixWorld, true));
+        return;
+      }
+      if (/registarplates/i.test(n)) {
+        heroBuckets.plate.push(normalizeGeomForMerge(o.geometry, o.matrixWorld, true));
+        return;
+      }
       let b = 'dark';
       if (/car paint/i.test(n)) b = 'paint';
       else if (/glass|stuklo/i.test(n)) b = 'glass';
-      else if (/chrome|rims|steel|bmw_badge/i.test(n)) b = 'chrome';
+      else if (/chrome|rims|steel/i.test(n)) b = 'chrome';
       else if (/^far$|^led$/i.test(n)) b = 'head';
       else if (/led red/i.test(n)) b = 'tail';
       else if (/koja/i.test(n)) b = 'leather';
-      heroBuckets[b].push(normalizeGeomForMerge(o.geometry, o.matrixWorld));
+      heroBuckets[b].push(normalizeGeomForMerge(o.geometry, o.matrixWorld, false));
     });
 
     const heroWrapper = new THREE.Group();
@@ -1373,6 +1432,8 @@ export class LouvreParisWorld3D {
       ['tail', heroTailMat, false],
       ['leather', heroLeatherMat, false],
       ['dark', heroDarkMat, false],
+      ['badge', bmwRoundelMat, false],
+      ['plate', heroPlateMat, false],
     ];
     for (const [key, mat, castSh] of bucketDefs) {
       const list = heroBuckets[key];
@@ -1391,30 +1452,36 @@ export class LouvreParisWorld3D {
     heroShadow.rotation.x = -Math.PI / 2; heroShadow.position.y = 0.04;
     heroWrapper.add(heroShadow);
 
-    // ---- AUTHENTIC 3D BEVELED BMW ROUNDEL EMBLEMS (FRONT HOOD + REAR TRUNK + COCKPIT HUB!) ----
-    const bmwRoundelTex = createBmwRoundelTexture();
-    const bmwRoundelMat = new THREE.MeshPhysicalMaterial({
-      map: bmwRoundelTex, roughness: 0.12, metalness: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.05,
-    });
-    const makeBmwEmblem3D = (radius = 0.125) => {
+    // ---- PHOTOREALISTIC RAISED 3D BEVELED BMW ROUNDELS MOUNTED FLUSH AT EXACT FRONT NOSE & REAR DECKLID ----
+    const makeBmwEmblem3D = (radius = 0.145) => {
       const em = new THREE.Group();
-      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius * 1.14, 0.022, 24), heroChromeMat);
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.09, radius * 1.16, 0.026, 28), heroChromeMat);
       bezel.rotation.x = Math.PI / 2;
-      const face = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), bmwRoundelMat);
-      face.position.z = 0.013;
+      const face = new THREE.Mesh(new THREE.CircleGeometry(radius, 28), bmwRoundelMat);
+      face.position.z = 0.015;
       em.add(bezel, face);
       return em;
     };
-    // 1. Front Hood BMW Roundel (clearly visible from Station 1 showcase & close-up!)
-    const frontEmblem = makeBmwEmblem3D(0.145);
-    frontEmblem.position.set(0, 0.77, 2.13);
-    frontEmblem.rotation.x = -Math.PI * 0.34;
-    // 2. Rear Trunk Lid BMW Roundel (clearly visible when driving in Chase Camera!)
-    const rearEmblem = makeBmwEmblem3D(0.135);
-    rearEmblem.position.set(0, 0.89, -2.19);
+    // Compute exact exterior front nose & rear trunk Z/Y from normalized heroWrapper bounds if badge anchor missing!
+    heroWrapper.updateMatrixWorld(true);
+    const carBox = new THREE.Box3().setFromObject(heroWrapper);
+    const frontEmblem = makeBmwEmblem3D(0.15);
+    if (frontBadgeAnchor) {
+      frontEmblem.position.set(0, frontBadgeAnchor.y + 0.025, frontBadgeAnchor.z + 0.032);
+    } else {
+      frontEmblem.position.set(0, carBox.max.y * 0.56, carBox.max.z - 0.12);
+    }
+    frontEmblem.rotation.x = -0.36;
+
+    const rearEmblem = makeBmwEmblem3D(0.15);
+    if (rearBadgeAnchor) {
+      rearEmblem.position.set(0, rearBadgeAnchor.y + 0.018, rearBadgeAnchor.z - 0.032);
+    } else {
+      rearEmblem.position.set(0, carBox.max.y * 0.66, carBox.min.z + 0.04);
+    }
     rearEmblem.rotation.y = Math.PI;
-    rearEmblem.rotation.x = 0.24;
-    // 3. Cockpit Steering Wheel Center BMW Roundel (visible in First-Person Cockpit View!)
+    rearEmblem.rotation.x = 0.22;
+
     const hubEmblem = makeBmwEmblem3D(0.055);
     hubEmblem.position.set(-0.42, 0.88, 0.28);
     hubEmblem.rotation.y = Math.PI;
@@ -1617,9 +1684,9 @@ export class LouvreParisWorld3D {
     this.bmwWheelSteer = 0;
     if (this.bmwBadge) this.bmwBadge.visible = true;
 
-    // Step out onto the Champs-Élysées promenade or Louvre Plaza right beside the parked BMW!
+    // Step out cleanly beside the parked BMW (never overlapping the solid BMW collider!)
     const exitZ = Math.max(18.5, Math.min(420, this.bmwPos.z));
-    const exitX = exitZ <= 32 ? Math.max(-5.0, Math.min(5.0, this.bmwPos.x > 0 ? 3.0 : -3.0)) : (this.bmwPos.x > 0 ? 4.4 : -4.4);
+    const exitX = Math.max(-24.5, Math.min(24.5, this.bmwPos.x + (this.bmwPos.x >= 0 ? -2.45 : 2.45)));
     this.playerPos.set(exitX, 1.68, exitZ);
     this.resolveCollisions(this.playerPos);
 
@@ -1813,6 +1880,7 @@ export class LouvreParisWorld3D {
       catMastInst.setMatrixAt(i, dummy.matrix);
       dummy.position.set(trackX + 0.65, 4.78, z); dummy.updateMatrix();
       catArmInst.setMatrixAt(i, dummy.matrix);
+      this.circleColliders.push({ x: trackX + 1.55, z, r: 0.28 });
     });
     const powerWire = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, trackLen, 6), this.mats.gold);
     powerWire.rotation.x = Math.PI / 2; powerWire.position.set(trackX, 4.72, midZ);
@@ -1828,7 +1896,9 @@ export class LouvreParisWorld3D {
       [-5.5, 0, 5.5].forEach((pz) => {
         const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 8), this.mats.parisGreenIron);
         col.position.set(0.65, 1.78, pz); st.add(col);
+        this.circleColliders.push({ x: trackX + 2.35 + 0.65, z: zCenter + pz, r: 0.32 });
       });
+      this.boxColliders.push({ minX: trackX + 1.35, maxX: trackX + 3.45, minZ: zCenter - 7.6, maxZ: zCenter + 7.6 });
       const signTex = createDistrictSignTexture(titleAr, subEn, '#f5cb6c', '#101d38');
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.2), new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }));
       sign.position.set(-1.15, 2.85, 0); sign.rotation.y = -Math.PI / 2;
@@ -1992,14 +2062,14 @@ export class LouvreParisWorld3D {
       {
         mainAr: 'الثانوية ليست آخر الطريق بل هي البداية',
         subAr: 'هدفكِ تصنعينه كل يوم بشغف وفرح',
-        bgHex: '#151226',
-        cx: -2, cz: 215, rx: 42, rz: 145, y: 42, speed: 0.145, phase: 0.45,
+        accentHex: '#102148',
+        cx: 0, cz: 235, rx: 22, rz: 122, y: 21.5, speed: 0.115, phase: 0.96,
       },
       {
         mainAr: 'كل عامٍ وأنتِ متألقة يا يمنى • 19',
         subAr: 'نحو كلية الفنون الجميلة • HEY',
-        bgHex: '#2c1220',
-        cx: 4, cz: 195, rx: 52, rz: 155, y: 50, speed: 0.12, phase: Math.PI + 0.55,
+        accentHex: '#5c1428',
+        cx: 2, cz: 205, rx: 32, rz: 138, y: 28.5, speed: 0.095, phase: Math.PI + 0.65,
       },
     ];
 
@@ -2007,7 +2077,6 @@ export class LouvreParisWorld3D {
       const rig = new THREE.Group();
       rig.userData.dynamic = true;
 
-      // Sculpted sleek airplane
       const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 6.2, 10), planeBodyMat);
       fuselage.rotation.x = Math.PI / 2;
       const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.3, 10), planeTrimMat);
@@ -2026,21 +2095,35 @@ export class LouvreParisWorld3D {
       const grnStrobe = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x30f278, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
       grnStrobe.scale.set(1.6, 1.6, 1); grnStrobe.position.set(4.8, 0.12, 0.4);
 
-      // Tow cable & large luminous gently waving cloth banner behind the airplane!
-      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 6.8, 5), this.mats.gold);
-      rope.rotation.x = Math.PI / 2; rope.position.set(0, 0, -6.4);
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 5.6, 5), this.mats.gold);
+      rope.rotation.x = Math.PI / 2; rope.position.set(0, 0, -5.8);
 
-      const bannerTex = createSkyBannerTexture(sp.mainAr, sp.subAr, sp.bgHex);
-      const bannerGeo = new THREE.PlaneGeometry(30, 7.5, 10, 1);
-      const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.DoubleSide });
-      const bannerMesh = new THREE.Mesh(bannerGeo, bannerMat);
-      bannerMesh.rotation.y = Math.PI / 2; // Readable from both left & right sides of the boulevard!
-      bannerMesh.position.set(0, -0.35, -24.8);
+      // TRUE NON-MIRRORED TWO-SIDED ARABIC BANNER (FrontSide twin panels so Arabic NEVER flips backwards!)
+      const bannerTex = createSkyBannerTexture(sp.mainAr, sp.subAr, sp.accentHex);
+      this.fontRedrawTextures.push(bannerTex);
+      const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex, side: THREE.FrontSide });
+      const bannerPivot = new THREE.Group();
+      bannerPivot.position.set(0, -0.4, -22.8);
+      bannerPivot.rotation.y = Math.PI / 2;
 
-      rig.add(fuselage, noseCone, wings, tailFin, tailWing, prop, redStrobe, grnStrobe, rope, bannerMesh);
+      const frontGeo = new THREE.PlaneGeometry(28, 7.0, 10, 1);
+      const backGeo = new THREE.PlaneGeometry(28, 7.0, 10, 1);
+      const frontMesh = new THREE.Mesh(frontGeo, bannerMat);
+      frontMesh.position.z = 0.08;
+      const backMesh = new THREE.Mesh(backGeo, bannerMat);
+      backMesh.rotation.y = Math.PI;
+      backMesh.position.z = -0.08;
+      bannerPivot.add(frontMesh, backMesh);
+
+      rig.add(fuselage, noseCone, wings, tailFin, tailWing, prop, redStrobe, grnStrobe, rope, bannerPivot);
       rig.traverse((c) => { c.userData.dynamic = true; });
       this.outdoorCityGroup.add(rig);
-      this.skyPlanes.push({ rig, prop, bannerMesh, bannerBasePos: bannerGeo.attributes.position.array.slice(), ...sp });
+      this.skyPlanes.push({
+        rig, prop, frontMesh, backMesh,
+        frontBasePos: frontGeo.attributes.position.array.slice(),
+        backBasePos: backGeo.attributes.position.array.slice(),
+        ...sp,
+      });
     });
   }
 
@@ -2841,8 +2924,21 @@ export class LouvreParisWorld3D {
     this.assets.loadGLB(ASSET_MANIFEST.models.characters.bobsCat, 'تحميل القطة بوبس 3D').then((gltf) => {
       if (!gltf) return;
       const model = gltf.scene;
-      const animatedBoneNames = new Set();
-      if (gltf.animations?.[0]) gltf.animations[0].tracks.forEach((tr) => animatedBoneNames.add(tr.name.split('.')[0]));
+
+      // Apply the single bind/standing frame ONCE before measuring bounds & capturing bone world axes,
+      // and NEVER run catMixer.update(dt) every frame so bones NEVER fight procedural animations!
+      if (gltf.animations?.length) {
+        const initMixer = new THREE.AnimationMixer(model);
+        const act = initMixer.clipAction(gltf.animations[0]);
+        act.play();
+        initMixer.update(0.0416);
+        initMixer.stopAllAction();
+      }
+      model.traverse((obj) => {
+        if (obj.isMesh && Array.isArray(obj.morphTargetInfluences)) {
+          for (let i = 0; i < obj.morphTargetInfluences.length; i++) obj.morphTargetInfluences[i] = 0;
+        }
+      });
 
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3());
@@ -2858,7 +2954,9 @@ export class LouvreParisWorld3D {
         if (obj.isBone) {
           obj.getWorldQuaternion(worldQ); invWorldQ.copy(worldQ).invert();
           this.catBoneInfo[obj.name] = {
-            bone: obj, restQuat: obj.quaternion.clone(), isStatic: !animatedBoneNames.has(obj.name),
+            bone: obj,
+            restQuat: obj.quaternion.clone(),
+            restPos: obj.position.clone(),
             axisRight: new THREE.Vector3(1, 0, 0).applyQuaternion(invWorldQ).normalize(),
             axisUp: new THREE.Vector3(0, 1, 0).applyQuaternion(invWorldQ).normalize(),
             axisFwd: new THREE.Vector3(0, 0, 1).applyQuaternion(invWorldQ).normalize(),
@@ -2870,8 +2968,21 @@ export class LouvreParisWorld3D {
           mats.forEach((m) => {
             if (!m) return;
             const isEye = m.name === 'material';
-            m.map = coatTex; m.roughness = isEye ? 0.08 : 0.78; m.metalness = isEye ? 0.12 : 0.02;
-            if (!isEye) { m.emissive = new THREE.Color(0x3a2410); m.emissiveIntensity = 0.12; }
+            if (isEye) {
+              // KEEP authentic embedded cat eye texture (NEVER overwrite eyes with fur coat texture!)
+              m.side = THREE.FrontSide;
+              m.depthWrite = true;
+              m.roughness = 0.06;
+              m.metalness = 0.06;
+              m.emissive = new THREE.Color(0x18140c);
+              m.emissiveIntensity = 0.14;
+            } else {
+              m.map = coatTex;
+              m.roughness = 0.78;
+              m.metalness = 0.02;
+              m.emissive = new THREE.Color(0x3a2410);
+              m.emissiveIntensity = 0.12;
+            }
             m.needsUpdate = true;
           });
         }
@@ -2879,12 +2990,11 @@ export class LouvreParisWorld3D {
 
       const jawInfo = this.catBoneInfo.Wolf_Head_JawSHJnt_12;
       if (jawInfo) {
-        this.catTongue = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.028, 6, 8), new THREE.MeshStandardMaterial({ color: 0xec808d, roughness: 0.35 }));
-        this.catTongue.position.set(0, 0.048, 0.042); this.catTongue.rotation.x = Math.PI * 0.42; this.catTongue.scale.setScalar(0.001); jawInfo.bone.add(this.catTongue);
+        this.catTongue = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.032, 6, 8), new THREE.MeshStandardMaterial({ color: 0xf07a8a, roughness: 0.3 }));
+        this.catTongue.position.set(0, 0.044, 0.046); this.catTongue.rotation.x = Math.PI * 0.44; this.catTongue.scale.setScalar(0.001); jawInfo.bone.add(this.catTongue);
       }
       const neckInfo = this.catBoneInfo.Wolf_Neck_01SHJnt_16;
       if (neckInfo) { const bell = new THREE.Mesh(new THREE.SphereGeometry(0.015, 10, 8), this.mats.goldGlow); bell.position.set(0, 0.036, 0.09); neckInfo.bone.add(bell); }
-      if (gltf.animations?.length) { this.catMixer = new THREE.AnimationMixer(model); const act = this.catMixer.clipAction(gltf.animations[0]); act.setEffectiveTimeScale(0.88); act.play(); }
       this.catLoaded = true;
     });
   }
@@ -2914,22 +3024,65 @@ export class LouvreParisWorld3D {
     this.inHouseUpperFloor = false; this.playerFloorY = 0; pos.y = 1.68;
     const inRotunda = pos.z < -81, inLouvre = pos.z < -6 && !inRotunda, inPlaza = pos.z >= -6 && pos.z <= 32;
     const allowWestHouseDoor = pos.z >= 296.5 && pos.z <= 303.5;
-    const minX = allowWestHouseDoor ? -40.2 : (inRotunda ? -9.6 : inLouvre ? -6.3 : inPlaza ? -12.6 : -7.0);
-    const maxX = inRotunda ? 9.6 : inLouvre ? 6.3 : inPlaza ? 12.6 : 7.0;
+    // Open up the FULL Parisian Champs-Élysées width (-26.8..+26.8: both asphalt lanes + outer sidewalks up to Haussmann facades!)
+    const minX = allowWestHouseDoor ? -40.2 : (inRotunda ? -9.6 : inLouvre ? -6.3 : inPlaza ? -12.6 : -26.8);
+    const maxX = inRotunda ? 9.6 : inLouvre ? 6.3 : inPlaza ? 12.6 : 26.8;
     pos.x = Math.max(minX, Math.min(maxX, pos.x));
     pos.z = Math.max(-101, Math.min(428, pos.z));
 
-    for (const b of this.boxColliders) {
-      const cx = Math.max(b.minX, Math.min(pos.x, b.maxX)), cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+    const pushOutBox = (minBx, maxBx, minBz, maxBz) => {
+      const cx = Math.max(minBx, Math.min(pos.x, maxBx)), cz = Math.max(minBz, Math.min(pos.z, maxBz));
       const dx = pos.x - cx, dz = pos.z - cz, d2 = dx * dx + dz * dz;
       if (d2 < playerR * playerR) {
         if (d2 > 0.00001) { const d = Math.sqrt(d2); pos.x = cx + (dx / d) * playerR; pos.z = cz + (dz / d) * playerR; }
-        else pos.x = Math.abs(pos.x - b.minX) < Math.abs(b.maxX - pos.x) ? b.minX - playerR : b.maxX + playerR;
+        else {
+          const dLeft = Math.abs(pos.x - minBx), dRight = Math.abs(maxBx - pos.x);
+          const dBack = Math.abs(pos.z - minBz), dFront = Math.abs(maxBz - pos.z);
+          const m = Math.min(dLeft, dRight, dBack, dFront);
+          if (m === dLeft) pos.x = minBx - playerR;
+          else if (m === dRight) pos.x = maxBx + playerR;
+          else if (m === dBack) pos.z = minBz - playerR;
+          else pos.z = maxBz + playerR;
+        }
       }
-    }
+    };
+
+    for (const b of this.boxColliders) pushOutBox(b.minX, b.maxX, b.minZ, b.maxZ);
     for (const c of this.circleColliders) {
       const dx = pos.x - c.x, dz = pos.z - c.z, minDist = c.r + playerR, d = Math.hypot(dx, dz);
       if (d < minDist && d > 0.0001) { pos.x = c.x + (dx / d) * minDist; pos.z = c.z + (dz / d) * minDist; }
+    }
+
+    // ---- DYNAMIC SOLID COLLIDERS (ZERO CLIP-THROUGH FOR HERO BMW, PARIS EXPRESS TRAIN & TRAFFIC CARS!) ----
+    if (!this.drivingBmw && this.bmwLoaded && pos.z > 10) {
+      // Exact oriented bounding-box (OBB) collision in Hero BMW local frame
+      const dx = pos.x - this.bmwPos.x, dz = pos.z - this.bmwPos.z;
+      const cosY = Math.cos(this.bmwYaw), sinY = Math.sin(this.bmwYaw);
+      let lx = dx * cosY - dz * sinY;
+      let lz = dx * sinY + dz * cosY;
+      const hw = 1.18, hl = 2.48;
+      const cx = Math.max(-hw, Math.min(lx, hw)), cz = Math.max(-hl, Math.min(lz, hl));
+      const ex = lx - cx, ez = lz - cz, d2 = ex * ex + ez * ez;
+      if (d2 < playerR * playerR) {
+        if (d2 > 0.00001) { const d = Math.sqrt(d2); lx = cx + (ex / d) * playerR; lz = cz + (ez / d) * playerR; }
+        else { lx = lx < 0 ? -hw - playerR : hw + playerR; }
+        pos.x = this.bmwPos.x + lx * cosY + lz * sinY;
+        pos.z = this.bmwPos.z - lx * sinY + lz * cosY;
+      }
+    }
+
+    if (!this.ridingTrain && this.trainRoot && pos.z > 10) {
+      // Solid 3-carriage Paris Express Train collider (trackX = +3.35, full train span +-14.4m)
+      pushOutBox(2.05, 4.65, this.trainZ - 14.4, this.trainZ + 14.4);
+    }
+
+    if (pos.z > 32 && Math.abs(pos.x) > 7.2) {
+      // Solid colliders for all moving metallic traffic cars on both asphalt lanes
+      for (let i = 0; i < this.trafficVehicles.length; i++) {
+        const v = this.trafficVehicles[i];
+        if (Math.abs(pos.z - v.z) > 4.2 || Math.abs(pos.x - v.laneX) > 2.6) continue;
+        pushOutBox(v.laneX - 1.12, v.laneX + 1.12, v.z - 2.45, v.z + 2.45);
+      }
     }
   }
 
@@ -3016,7 +3169,12 @@ export class LouvreParisWorld3D {
     if (triggerExplain) this.enterExplainState(safeIdx, false); else this.setGuidePhase('idle');
   }
 
-  triggerCatAction(action) { this.catState = action; this.catStateTimer = 0; this.catStateDur = action === 'groom' ? 5.5 : action === 'play' ? 6.2 : 3.4; }
+  triggerCatAction(action) {
+    this.catState = action;
+    this.catStateTimer = 0;
+    this.catManualAction = true;
+    this.catStateDur = action === 'groom' ? 6.2 : action === 'play' ? 6.6 : 3.8;
+  }
   triggerCakeCelebration(blowOut = true) { this.candlesLit = !blowOut; this.candleWind = 0; if (blowOut) { this.smokeTime = 0; this.launchFireworks(); } else this.smokeTime = -1; }
   setCandleWind(lvl) { this.candleWind = Math.max(0, Math.min(1, Number(lvl) || 0)); }
 
@@ -3086,16 +3244,25 @@ export class LouvreParisWorld3D {
     });
     window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
 
-    this.canvas.addEventListener('pointerdown', (e) => { this.isLooking = true; this.dragMoved = 0; this.lookStart.x = e.clientX; this.lookStart.y = e.clientY; });
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.lookPointerId !== null) return;
+      this.lookPointerId = e.pointerId;
+      this.isLooking = true;
+      this.dragMoved = 0;
+      this.lookStart.x = e.clientX;
+      this.lookStart.y = e.clientY;
+    });
     window.addEventListener('pointermove', (e) => {
-      if (!this.isLooking) return;
+      if (!this.isLooking || e.pointerId !== this.lookPointerId) return;
       const dx = e.clientX - this.lookStart.x, dy = e.clientY - this.lookStart.y;
       this.dragMoved += Math.hypot(dx, dy); this.lookStart.x = e.clientX; this.lookStart.y = e.clientY;
-      this.targetYaw -= dx * 0.004; this.targetPitch = Math.max(-0.48, Math.min(0.62, this.targetPitch - dy * 0.003));
+      this.targetYaw -= dx * 0.0042; this.targetPitch = Math.max(-0.48, Math.min(0.62, this.targetPitch - dy * 0.0032));
     }, { passive: true });
 
     const endLook = (e) => {
-      if (!this.isLooking) return; this.isLooking = false;
+      if (!this.isLooking || (e && e.pointerId !== undefined && e.pointerId !== this.lookPointerId)) return;
+      this.isLooking = false;
+      this.lookPointerId = null;
       if (this.dragMoved < 10 && e && typeof e.clientX === 'number') {
         this._ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
         this.raycaster.setFromCamera(this._ndc, this.camera);
@@ -3125,10 +3292,12 @@ export class LouvreParisWorld3D {
     if (this.isHidden) return;
 
     const dt = Math.min(this.clock.getDelta(), 0.05);
-    if (this.portalPaused) {
-      // Keep 3D idle behind private «الرحلة» gate so the animated gate runs at locked 60FPS!
-      this.portalTickAccum += dt; if (this.portalTickAccum < 0.25) return; this.portalTickAccum = 0;
-      this.renderFrame();
+    if (this.portalPaused || this.orientationPaused) {
+      // ZERO continuous GPU load behind private «الرحلة» gate or mobile rotate screen so PIN entry runs at locked 60FPS!
+      if (!this.renderedInitialIdleFrame) {
+        this.renderedInitialIdleFrame = true;
+        this.renderFrame();
+      }
       return;
     }
 
@@ -3217,6 +3386,13 @@ export class LouvreParisWorld3D {
           const gap = (other.z - v.z) * v.dirZ;
           if (gap > 0 && gap < 15) targetSpd = gap < 9.5 ? 0 : Math.min(targetSpd, other.speed);
         }
+        // GTA-style pedestrian & Hero BMW safety braking when walking or driving on the asphalt road!
+        const checkX = this.drivingBmw ? this.bmwPos.x : this.playerPos.x;
+        const checkZ = this.drivingBmw ? this.bmwPos.z : this.playerPos.z;
+        if (Math.abs(checkX - v.laneX) < 2.35) {
+          const pGap = (checkZ - v.z) * v.dirZ;
+          if (pGap > 0 && pGap < 16) targetSpd = pGap < 7.0 ? 0 : Math.min(targetSpd, v.maxSpeed * ((pGap - 6.0) / 10.0));
+        }
         v.speed += (targetSpd - v.speed) * Math.min(1, (targetSpd < v.speed ? 14 : 6.5) * dt);
         v.z += v.dirZ * v.speed * dt;
         if (v.dirZ < 0 && v.z < 38) v.z = 444;
@@ -3242,9 +3418,9 @@ export class LouvreParisWorld3D {
       }
     }
 
-    // ---- 1B. PARIS EXPRESS TRAIN ON STEEL RAILS (AUTONOMOUS SHUTTLE OR DIRECT EXPRESS RIDE!) ----
+    // ---- 1B. PARIS EXPRESS TRAIN ON STEEL RAILS (PARKED & WAITING AT STATION UNTIL VISITOR BOARDS!) ----
     if (this.trainRoot && isOutdoor) {
-      if (this.ridingTrain && !this.portalPaused) {
+      if (this.ridingTrain && !this.portalPaused && !this.orientationPaused) {
         const rem = Math.abs(this.trainTargetZ - this.trainZ);
         const targetSpd = rem > 36 ? 26.5 : Math.max(4.5, (rem / 36) * 26.5);
         this.trainSpeed += (targetSpd - this.trainSpeed) * Math.min(1, 3.2 * dt);
@@ -3264,18 +3440,9 @@ export class LouvreParisWorld3D {
         this.guidePos.set(3.35, 0, this.trainZ);
         if (rem < 0.8) this.exitParisTrainRide(true);
       } else {
-        if (this.trainWaitTimer > 0) {
-          this.trainWaitTimer -= dt;
-          this.trainSpeed *= Math.max(0, 1 - 4 * dt);
-        } else {
-          const destZ = this.trainDir < 0 ? 28 : 372;
-          const rem = Math.abs(destZ - this.trainZ);
-          const wantSpd = rem > 28 ? 15.0 : Math.max(2.5, (rem / 28) * 15.0);
-          this.trainSpeed += (wantSpd - this.trainSpeed) * Math.min(1, 2.4 * dt);
-          this.trainZ += this.trainDir * Math.min(rem, this.trainSpeed * dt);
-          this.trainRoot.position.z = this.trainZ;
-          if (rem < 0.6) { this.trainDir *= -1; this.trainWaitTimer = 4.2; this.trainSpeed = 0; }
-        }
+        // Stay patiently parked right at the station waiting for the visitor to board!
+        this.trainSpeed = 0;
+        this.trainRoot.position.z = this.trainZ;
       }
     }
 
@@ -3288,18 +3455,25 @@ export class LouvreParisWorld3D {
         const pz = sp.cz + Math.sin(ang) * sp.rz;
         const vx = -Math.sin(ang) * sp.rx;
         const vz = Math.cos(ang) * sp.rz;
-        sp.rig.position.set(px, sp.y + Math.sin(t * 0.9 + i) * 1.4, pz);
+        sp.rig.position.set(px, sp.y + Math.sin(t * 0.9 + i) * 1.1, pz);
         sp.rig.rotation.y = Math.atan2(vx, vz);
-        sp.rig.rotation.z = -0.12;
+        sp.rig.rotation.z = -0.09;
         sp.prop.rotation.z += dt * 36;
-        // Subtle cloth wave on the towed Arabic sky banner
-        const bPos = sp.bannerMesh.geometry.attributes.position.array;
-        const bBase = sp.bannerBasePos;
-        for (let k = 0; k < bPos.length; k += 3) {
-          const u = (bBase[k] + 15) / 30;
-          bPos[k + 2] = Math.sin(t * 4.5 + u * 6.5 + i) * (0.28 + u * 0.55);
+        // Synchronized subtle cloth wave across BOTH front & back non-mirrored banner faces!
+        const fPos = sp.frontMesh.geometry.attributes.position.array;
+        const fBase = sp.frontBasePos;
+        const bPos = sp.backMesh.geometry.attributes.position.array;
+        const bBase = sp.backBasePos;
+        for (let k = 0; k < fPos.length; k += 3) {
+          const uF = (fBase[k] + 14) / 28;
+          const waveF = Math.sin(t * 4.2 + uF * 5.8 + i) * (0.18 + uF * 0.36);
+          fPos[k + 2] = waveF;
+          const uB = (-bBase[k] + 14) / 28;
+          const waveB = Math.sin(t * 4.2 + uB * 5.8 + i) * (0.18 + uB * 0.36);
+          bPos[k + 2] = -waveB;
         }
-        sp.bannerMesh.geometry.attributes.position.needsUpdate = true;
+        sp.frontMesh.geometry.attributes.position.needsUpdate = true;
+        sp.backMesh.geometry.attributes.position.needsUpdate = true;
       }
 
       // Louvre Sky Rockets + Multi-Color Firework Bursts
@@ -3378,15 +3552,45 @@ export class LouvreParisWorld3D {
       else if (Math.abs(throttle) > 0.05) this.bmwSpeed = Math.max(-12, Math.min(maxForward, this.bmwSpeed + throttle * (throttle > 0 ? accelRate : 14.5) * dt));
       else { this.bmwSpeed *= Math.max(0, 1 - 1.9 * dt); if (Math.abs(this.bmwSpeed) < 0.08) this.bmwSpeed = 0; }
 
-      const steerFactor = Math.min(1, Math.abs(this.bmwSpeed) / 3.0);
-      this.bmwSteer += (-steerIn * 0.48 - this.bmwSteer) * Math.min(1, 8.5 * dt);
-      this.bmwYaw += this.bmwSteer * (this.bmwSpeed >= 0 ? 1 : -1) * steerFactor * 2.5 * dt;
+      const steerFactor = Math.min(1, Math.abs(this.bmwSpeed) / 1.4);
+      const steerLerp = 1 - Math.exp(-13.5 * dt);
+      this.bmwSteer += (-steerIn * 0.62 - this.bmwSteer) * steerLerp;
+      this.bmwYaw += this.bmwSteer * (this.bmwSpeed >= 0 ? 1 : -1) * steerFactor * 2.35 * dt;
 
-      this.bmwPos.x = Math.max(-22.2, Math.min(22.2, this.bmwPos.x + Math.sin(this.bmwYaw) * this.bmwSpeed * dt));
-      this.bmwPos.z = Math.max(20.0, Math.min(426.0, this.bmwPos.z + Math.cos(this.bmwYaw) * this.bmwSpeed * dt));
+      let nextX = Math.max(-23.2, Math.min(23.2, this.bmwPos.x + Math.sin(this.bmwYaw) * this.bmwSpeed * dt));
+      let nextZ = Math.max(20.0, Math.min(425.0, this.bmwPos.z + Math.cos(this.bmwYaw) * this.bmwSpeed * dt));
+
+      // Solid BMW vehicle collisions: NEVER drive through the Paris Express Train, Train Stations, or Traffic Cars!
+      const bmwR = 1.45;
+      const blockBmwBox = (minBx, maxBx, minBz, maxBz) => {
+        const cx = Math.max(minBx, Math.min(nextX, maxBx)), cz = Math.max(minBz, Math.min(nextZ, maxBz));
+        const dx = nextX - cx, dz = nextZ - cz, d2 = dx * dx + dz * dz;
+        if (d2 < bmwR * bmwR) {
+          if (d2 > 0.0001) {
+            const d = Math.sqrt(d2);
+            nextX = cx + (dx / d) * bmwR;
+            nextZ = cz + (dz / d) * bmwR;
+          } else {
+            nextX = nextX < (minBx + maxBx) * 0.5 ? minBx - bmwR : maxBx + bmwR;
+          }
+          this.bmwSpeed *= 0.35;
+        }
+      };
+      if (this.trainRoot) blockBmwBox(2.05, 4.65, this.trainZ - 14.4, this.trainZ + 14.4);
+      blockBmwBox(4.7, 6.8, 364.4, 379.6);
+      blockBmwBox(4.7, 6.8, 20.4, 35.6);
+      for (let i = 0; i < this.trafficVehicles.length; i++) {
+        const v = this.trafficVehicles[i];
+        if (Math.abs(nextZ - v.z) > 5.0 || Math.abs(nextX - v.laneX) > 3.2) continue;
+        blockBmwBox(v.laneX - 1.15, v.laneX + 1.15, v.z - 2.45, v.z + 2.45);
+      }
+      this.bmwPos.x = nextX;
+      this.bmwPos.z = nextZ;
 
       this.bmwRoot.position.copy(this.bmwPos);
       this.bmwRoot.rotation.y = this.bmwYaw;
+      // Subtle athletic suspension body roll when carving turns!
+      this.bmwRoot.rotation.z = this.bmwSteer * Math.min(1, Math.abs(this.bmwSpeed) / 22) * 0.055;
       this.bmwBrakeMats.forEach((m) => { m.emissiveIntensity = this.bmwBraking ? 4.8 : 2.3; });
 
       if (this.bmwCameraMode === 'cockpit') {
@@ -3555,54 +3759,131 @@ export class LouvreParisWorld3D {
     }
 
     this.catStateTimer += dt;
-    if (!guideMoving && this.guidePhase !== 'explaining' && !this.drivingBmw) {
-      if (this.catState !== 'guide' && this.catStateTimer > this.catStateDur) { this.catState = 'guide'; this.catStateTimer = 0; this.catStateDur = 9 + Math.random() * 5; }
-      else if (this.catState === 'guide' && this.catStateTimer > this.catStateDur) { this.catState = Math.random() < 0.5 ? 'groom' : 'play'; this.catStateTimer = 0; this.catStateDur = 5.4; }
-    } else this.catState = 'guide';
-    this.catYarn.visible = this.activeGuideType === 'bobs' && this.catState === 'play' && !guideMoving && !this.drivingBmw;
-    if (this.catYarn.visible) { this.catYarn.position.x = Math.sin(t * 3.0) * 0.28; this.catYarn.position.y = 0.13 + Math.abs(Math.sin(t * 4.8)) * 0.18; this.catYarn.rotation.z += dt * 3.8; }
+    if (guideMoving || this.drivingBmw) {
+      this.catState = 'guide';
+      this.catManualAction = false;
+    } else if (this.catManualAction) {
+      if (this.catStateTimer > this.catStateDur) {
+        this.catState = 'guide';
+        this.catManualAction = false;
+        this.catStateTimer = 0;
+        this.catStateDur = 11 + Math.random() * 5;
+      }
+    } else if (this.guidePhase !== 'explaining') {
+      if (this.catState !== 'guide' && this.catStateTimer > this.catStateDur) {
+        this.catState = 'guide'; this.catStateTimer = 0; this.catStateDur = 10 + Math.random() * 5;
+      } else if (this.catState === 'guide' && this.catStateTimer > this.catStateDur) {
+        this.catState = Math.random() < 0.5 ? 'groom' : 'play'; this.catStateTimer = 0; this.catStateDur = 5.8;
+      }
+    } else {
+      this.catState = 'guide';
+    }
+
+    const wantWalk = guideMoving && !this.drivingBmw ? Math.min(1, guideSpd / 2.2) : 0;
+    const wantGroom = !guideMoving && !this.drivingBmw && this.catState === 'groom' ? 1 : 0;
+    const wantPlay = !guideMoving && !this.drivingBmw && this.catState === 'play' ? 1 : 0;
+    const bRate = 1 - Math.exp(-7.5 * dt);
+    this.catBlend.walk += (wantWalk - this.catBlend.walk) * bRate;
+    this.catBlend.groom += (wantGroom - this.catBlend.groom) * bRate;
+    this.catBlend.play += (wantPlay - this.catBlend.play) * bRate;
+
+    this.catYarn.visible = this.activeGuideType === 'bobs' && this.catBlend.play > 0.08 && !guideMoving && !this.drivingBmw;
+    if (this.catYarn.visible) {
+      const sw = Math.sin(t * 3.8);
+      this.catYarn.position.set(0.14 + sw * 0.24, 0.13 + Math.abs(Math.cos(t * 3.8)) * 0.1, 0.54 + Math.cos(t * 1.9) * 0.08);
+      this.catYarn.rotation.z -= dt * 4.5 * Math.sign(sw || 1);
+    }
 
     if (this.catLoaded && this.activeGuideType === 'bobs') {
-      if (this.catMixer) this.catMixer.update(dt);
-      for (const name in this.catBoneInfo) { const info = this.catBoneInfo[name]; if (info.isStatic) info.bone.quaternion.copy(info.restQuat); }
-      const w = guideMoving ? Math.min(1, guideSpd / 2.4) : 0;
-      if (w > 0.05) {
-        const s = this.catStride, fl = Math.sin(s), fr = Math.sin(s + Math.PI), hl = Math.sin(s + Math.PI * 0.92), hr = Math.sin(s - Math.PI * 0.08);
-        this.applyWorldBoneRot('Wolf_Spine_02SHJnt_20', Math.sin(s) * 0.04 * w, 0, 0);
-        this.applyWorldBoneRot('Wolf_Spine_04SHJnt_18', -Math.sin(s) * 0.045 * w, 0, 0);
-        this.applyWorldBoneRot('Wolf_l_FrontLeg_HipSHJnt_4', -fl * 0.28 * w, 0, 0);
-        this.applyWorldBoneRot('Wolf_l_FrontLeg_KneeSHJnt_3', Math.max(0, Math.cos(s)) * 0.34 * w, 0, 0);
-        this.applyWorldBoneRot('Wolf_r_FrontLeg_HipSHJnt_10', -fr * 0.28 * w, 0, 0);
-        this.applyWorldBoneRot('Wolf_r_FrontLeg_KneeSHJnt_9', Math.max(0, Math.cos(s + Math.PI)) * 0.34 * w, 0, 0);
-        this.applyWorldBoneRot('Wolf_l_HindLeg_HipSHJnt_27', -hl * 0.25 * w, 0, 0);
-        this.applyWorldBoneRot('Wolf_l_HindLeg_Knee2SHJnt_25', -Math.max(0, Math.cos(s + Math.PI * 0.92)) * 0.32 * w, 0, 0);
-        this.applyWorldBoneRot('Wolf_r_HindLeg_HipSHJnt_33', -hr * 0.25 * w, 0, 0);
-        this.applyWorldBoneRot('Wolf_r_HindLeg_Knee2SHJnt_31', -Math.max(0, Math.cos(s - Math.PI * 0.08)) * 0.32 * w, 0, 0);
-        if (this.catTongue) this.catTongue.scale.setScalar(0.001);
-      } else if (this.catState === 'groom') {
-        const smoothIn = Math.min(1, this.catStateTimer * 2.2), lk = Math.sin(t * 5.6);
-        this.applyWorldBoneRot('Wolf_r_FrontLeg_HipSHJnt_10', -0.58 * smoothIn, 0.1 * smoothIn, 0);
-        this.applyWorldBoneRot('Wolf_r_FrontLeg_KneeSHJnt_9', 0.48 * smoothIn, 0, 0);
-        this.applyWorldBoneRot('Wolf_r_FrontLeg_AnkleSHJnt_8', 0.28 * smoothIn, 0, 0);
-        this.applyWorldBoneRot('Wolf_Neck_01SHJnt_16', 0.16 * smoothIn, -0.1 * smoothIn, 0);
-        this.applyWorldBoneRot('Wolf_Neck_02SHJnt_15', (0.14 + lk * 0.045) * smoothIn, -0.06 * smoothIn, 0);
-        this.applyWorldBoneRot('Wolf_Head_JawSHJnt_12', (0.06 + Math.max(0, lk) * 0.06) * smoothIn, 0, 0);
-        if (this.catTongue) this.catTongue.scale.setScalar(Math.max(0.001, Math.max(0, lk) * smoothIn));
-      } else if (this.catState === 'play') {
-        const bat = Math.max(0, Math.sin(t * 4.8));
-        this.applyWorldBoneRot('Wolf_r_FrontLeg_HipSHJnt_10', -bat * 0.48, 0.08 * bat, 0);
-        this.applyWorldBoneRot('Wolf_r_FrontLeg_KneeSHJnt_9', bat * 0.36, 0, 0);
-        this.applyWorldBoneRot('Wolf_Neck_02SHJnt_15', 0.14, Math.sin(t * 3.0) * 0.18, 0);
-        if (this.catTongue) this.catTongue.scale.setScalar(0.001);
-      } else if (this.guidePhase === 'explaining' || this.drivingBmw) {
-        this.applyWorldBoneRot('Wolf_Neck_02SHJnt_15', -0.05 + Math.sin(t * 2.2) * 0.04, Math.sin(t * 1.1) * 0.08, 0);
-        if (this.catTongue) this.catTongue.scale.setScalar(0.001);
-      } else {
-        this.applyWorldBoneRot('Wolf_Neck_02SHJnt_15', -0.04, -0.14 + Math.sin(t * 1.2) * 0.06, 0);
-        if (this.catTongue) this.catTongue.scale.setScalar(0.001);
+      // Reset ALL bones cleanly to captured standing rest pose every frame (zero accumulated drift or limb twist!)
+      for (const name in this.catBoneInfo) {
+        const info = this.catBoneInfo[name];
+        info.bone.quaternion.copy(info.restQuat);
+        if (info.restPos) info.bone.position.copy(info.restPos);
       }
+
+      const bw = this.catBlend.walk;
+      const bg = this.catBlend.groom;
+      const bp = this.catBlend.play;
+      const breath = Math.sin(t * 2.1) * 0.018;
+
+      // Subtle living breathing motion across torso
+      this.applyWorldBoneRot('Wolf_Spine_02SHJnt_20', breath, 0, 0);
+      this.applyWorldBoneRot('Wolf_Spine_04SHJnt_18', -breath * 0.8, 0, 0);
+
+      // 1. Clean Diagonal Quadruped Walk Gait
+      if (bw > 0.01) {
+        const s = this.catStride;
+        const fl = Math.sin(s), fr = Math.sin(s + Math.PI), hl = Math.sin(s + Math.PI * 0.92), hr = Math.sin(s - Math.PI * 0.08);
+        this.applyWorldBoneRot('Wolf_Spine_02SHJnt_20', Math.sin(s) * 0.035 * bw, 0, 0);
+        this.applyWorldBoneRot('Wolf_Spine_04SHJnt_18', -Math.sin(s) * 0.04 * bw, 0, 0);
+        this.applyWorldBoneRot('Wolf_l_FrontLeg_HipSHJnt_4', -fl * 0.26 * bw, 0, 0);
+        this.applyWorldBoneRot('Wolf_l_FrontLeg_KneeSHJnt_3', Math.max(0, Math.cos(s)) * 0.3 * bw, 0, 0);
+        this.applyWorldBoneRot('Wolf_r_FrontLeg_HipSHJnt_10', -fr * 0.26 * bw, 0, 0);
+        this.applyWorldBoneRot('Wolf_r_FrontLeg_KneeSHJnt_9', Math.max(0, Math.cos(s + Math.PI)) * 0.3 * bw, 0, 0);
+        this.applyWorldBoneRot('Wolf_l_HindLeg_HipSHJnt_27', -hl * 0.24 * bw, 0, 0);
+        this.applyWorldBoneRot('Wolf_l_HindLeg_Knee2SHJnt_25', -Math.max(0, Math.cos(s + Math.PI * 0.92)) * 0.28 * bw, 0, 0);
+        this.applyWorldBoneRot('Wolf_r_HindLeg_HipSHJnt_33', -hr * 0.24 * bw, 0, 0);
+        this.applyWorldBoneRot('Wolf_r_HindLeg_Knee2SHJnt_31', -Math.max(0, Math.cos(s - Math.PI * 0.08)) * 0.28 * bw, 0, 0);
+      }
+
+      // 2. Anatomically Natural Paw-Licking («الحسي كفك») — gentle sit-back, right paw raised cleanly to chin, head dips & licks rhythmically!
+      if (bg > 0.01) {
+        const lickCycle = Math.sin(t * 5.8);
+        const lickStroke = Math.max(0, lickCycle);
+        const rootInfo = this.catBoneInfo.Wolf_ROOTSHJnt_38;
+        if (rootInfo && rootInfo.restPos) rootInfo.bone.position.y = rootInfo.restPos.y - 0.035 * bg;
+        this.applyWorldBoneRot('Wolf_Spine_01SHJnt_21', -0.09 * bg, 0, 0);
+        this.applyWorldBoneRot('Wolf_Spine_03SHJnt_19', 0.06 * bg, 0, 0);
+        this.applyWorldBoneRot('Wolf_Spine_04SHJnt_18', 0.1 * bg, 0, 0);
+        // Slightly bend hind knees to support seated balance
+        this.applyWorldBoneRot('Wolf_l_HindLeg_HipSHJnt_27', -0.18 * bg, 0, 0);
+        this.applyWorldBoneRot('Wolf_r_HindLeg_HipSHJnt_33', -0.18 * bg, 0, 0);
+        // Raise right front shoulder, elbow & curl wrist directly in front of Bobs' mouth
+        this.applyWorldBoneRot('Wolf_r_Clavicle_01_01SHJnt_11', -0.18 * bg, 0.12 * bg, 0);
+        this.applyWorldBoneRot('Wolf_r_FrontLeg_HipSHJnt_10', (-0.98 + lickStroke * 0.06) * bg, 0.28 * bg, -0.18 * bg);
+        this.applyWorldBoneRot('Wolf_r_FrontLeg_KneeSHJnt_9', (0.86 + lickStroke * 0.05) * bg, 0, 0);
+        this.applyWorldBoneRot('Wolf_r_FrontLeg_AnkleSHJnt_8', 0.56 * bg, 0.1 * bg, 0);
+        this.applyWorldBoneRot('Wolf_r_FrontLeg_BallSHJnt_7', 0.28 * bg, 0, 0);
+        // Dip & turn neck/head warmly toward the raised paw + synchronized jaw & pink tongue stroke!
+        this.applyWorldBoneRot('Wolf_Neck_01SHJnt_16', 0.22 * bg, -0.14 * bg, 0);
+        this.applyWorldBoneRot('Wolf_Neck_02SHJnt_15', (0.2 + lickCycle * 0.07) * bg, -0.1 * bg, 0.05 * bg);
+        this.applyWorldBoneRot('Wolf_Neck_TopSHJnt_14', (0.1 + lickCycle * 0.04) * bg, 0, 0);
+        this.applyWorldBoneRot('Wolf_Head_JawSHJnt_12', (0.04 + lickStroke * 0.1) * bg, 0, 0);
+        if (this.catTongue) this.catTongue.scale.setScalar(Math.max(0.001, (0.25 + lickStroke * 0.85) * bg));
+      } else if (this.catTongue) {
+        this.catTongue.scale.setScalar(0.001);
+      }
+
+      // 3. Playful Yarn-Ball Batting («العبي») — crouching playfully & alternating paw swats tracking the rolling ball!
+      if (bp > 0.01) {
+        const batR = Math.max(0, Math.sin(t * 4.4));
+        const batL = Math.max(0, Math.sin(t * 4.4 + Math.PI));
+        this.applyWorldBoneRot('Wolf_Spine_04SHJnt_18', 0.1 * bp, 0, 0);
+        this.applyWorldBoneRot('Wolf_r_FrontLeg_HipSHJnt_10', -batR * 0.62 * bp, 0.14 * batR * bp, 0);
+        this.applyWorldBoneRot('Wolf_r_FrontLeg_KneeSHJnt_9', batR * 0.44 * bp, 0, 0);
+        this.applyWorldBoneRot('Wolf_l_FrontLeg_HipSHJnt_4', -batL * 0.52 * bp, -0.14 * batL * bp, 0);
+        this.applyWorldBoneRot('Wolf_l_FrontLeg_KneeSHJnt_3', batL * 0.36 * bp, 0, 0);
+        this.applyWorldBoneRot('Wolf_Neck_01SHJnt_16', 0.14 * bp, Math.sin(t * 3.8) * 0.16 * bp, 0);
+        this.applyWorldBoneRot('Wolf_Neck_02SHJnt_15', 0.12 * bp, Math.sin(t * 3.8) * 0.18 * bp, 0);
+      }
+
+      // 4. Calm Attentive Head Motion (Explaining / BMW Passenger / Gentle Idle)
+      const idleWeight = Math.max(0, 1 - bw - bg - bp);
+      if (idleWeight > 0.02) {
+        if (this.guidePhase === 'explaining' || this.drivingBmw) {
+          this.applyWorldBoneRot('Wolf_Neck_02SHJnt_15', (-0.04 + Math.sin(t * 2.1) * 0.035) * idleWeight, Math.sin(t * 1.05) * 0.1 * idleWeight, 0);
+        } else {
+          this.applyWorldBoneRot('Wolf_Neck_02SHJnt_15', -0.03 * idleWeight, (-0.1 + Math.sin(t * 1.15) * 0.08) * idleWeight, 0);
+        }
+      }
+
+      // 5. Expressive Smooth Tail Sway
       for (let i = 0; i < CAT_TAIL_BONES.length; i++) {
-        this.applyWorldBoneRot(CAT_TAIL_BONES[i], i === 0 ? -0.1 : -0.04, Math.sin(t * (guideMoving ? 4.8 : 2.0) - i * 0.55) * (guideMoving ? 0.16 : 0.1), 0);
+        const tailLift = bp > 0.2 ? -0.18 : (i === 0 ? -0.1 : -0.04);
+        const tailFreq = guideMoving ? 4.8 : bp > 0.2 ? 5.2 : 2.1;
+        const tailAmp = guideMoving ? 0.15 : bp > 0.2 ? 0.2 : 0.1;
+        this.applyWorldBoneRot(CAT_TAIL_BONES[i], tailLift, Math.sin(t * tailFreq - i * 0.55) * tailAmp, 0);
       }
     }
 

@@ -526,55 +526,65 @@ export function createPawPrintTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-/* ==================== AUTHENTIC METALLIC BMW ROUNDEL EMBLEM TEXTURE ==================== */
+/* ==================== AUTHENTIC PHOTOREALISTIC BMW ROUNDEL EMBLEM TEXTURE ==================== */
 export function createBmwRoundelTexture() {
   const { c, ctx } = makeCanvas(512, 512);
   const cx = 256, cy = 256;
   ctx.clearRect(0, 0, 512, 512);
 
-  // Outer metallic chrome bezel
-  const rimGrad = ctx.createLinearGradient(40, 40, 472, 472);
+  // Outer machined chrome bevel ring
+  const rimGrad = ctx.createLinearGradient(32, 32, 480, 480);
   rimGrad.addColorStop(0, '#ffffff');
-  rimGrad.addColorStop(0.35, '#cfd8e4');
-  rimGrad.addColorStop(0.7, '#707a88');
-  rimGrad.addColorStop(1, '#eef3f9');
+  rimGrad.addColorStop(0.28, '#cfd8e4');
+  rimGrad.addColorStop(0.55, '#687385');
+  rimGrad.addColorStop(0.82, '#e4ebf5');
+  rimGrad.addColorStop(1, '#ffffff');
   ctx.fillStyle = rimGrad;
-  ctx.beginPath(); ctx.arc(cx, cy, 248, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, 250, 0, Math.PI * 2); ctx.fill();
 
-  // Glossy black outer ring
-  ctx.fillStyle = '#0c0e12';
+  // Deep glossy obsidian black outer ring
+  const blkGrad = ctx.createRadialGradient(cx - 40, cy - 50, 40, cx, cy, 236);
+  blkGrad.addColorStop(0, '#1e222a');
+  blkGrad.addColorStop(0.6, '#090b0f');
+  blkGrad.addColorStop(1, '#040507');
+  ctx.fillStyle = blkGrad;
   ctx.beginPath(); ctx.arc(cx, cy, 232, 0, Math.PI * 2); ctx.fill();
 
-  // Inner metallic ring around blue/white quadrants
+  // Inner raised chrome ring framing the Bavarian quadrants
   ctx.fillStyle = rimGrad;
-  ctx.beginPath(); ctx.arc(cx, cy, 152, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, 154, 0, Math.PI * 2); ctx.fill();
 
-  // Iconic Bavarian Blue (#1c69d4) & Pure White Quadrants
-  const innerR = 140;
-  // Top-left & Bottom-right: BMW Blue
-  ctx.fillStyle = '#1c69d4';
+  // Authentic Bavarian Blue (#1c69d4 -> #0c4ba6) & Pure Enamel White Quadrants
+  const innerR = 142;
+  const blueGrad = ctx.createLinearGradient(114, 114, 398, 398);
+  blueGrad.addColorStop(0, '#2a84ff');
+  blueGrad.addColorStop(0.5, '#1864d0');
+  blueGrad.addColorStop(1, '#0c4396');
+  const whiteGrad = ctx.createLinearGradient(114, 114, 398, 398);
+  whiteGrad.addColorStop(0, '#ffffff');
+  whiteGrad.addColorStop(1, '#dde6f2');
+
+  ctx.fillStyle = blueGrad;
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, innerR, Math.PI, Math.PI * 1.5); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, innerR, 0, Math.PI * 0.5); ctx.closePath(); ctx.fill();
-  // Top-right & Bottom-left: Pure White
-  ctx.fillStyle = '#f8fbff';
+  ctx.fillStyle = whiteGrad;
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, innerR, Math.PI * 1.5, Math.PI * 2); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, innerR, Math.PI * 0.5, Math.PI); ctx.closePath(); ctx.fill();
 
   // Crisp metallic cross divider
-  ctx.strokeStyle = '#d4dce8'; ctx.lineWidth = 7;
+  ctx.strokeStyle = '#dce4f0'; ctx.lineWidth = 8;
   ctx.beginPath(); ctx.moveTo(cx - innerR, cy); ctx.lineTo(cx + innerR, cy); ctx.moveTo(cx, cy - innerR); ctx.lineTo(cx, cy + innerR); ctx.stroke();
 
   // Authentic curved "B   M   W" lettering along top black ring
   ctx.save();
-  ctx.fillStyle = '#f2f6fc';
-  ctx.font = 'bold 58px Arial, Helvetica, sans-serif';
+  ctx.fillStyle = '#f8fbff';
+  ctx.font = '900 62px Arial, Helvetica, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const letters = [
+  [
     { ch: 'B', ang: -0.78 },
     { ch: 'M', ang: 0.0 },
     { ch: 'W', ang: 0.78 },
-  ];
-  letters.forEach(({ ch, ang }) => {
+  ].forEach(({ ch, ang }) => {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(ang);
@@ -583,13 +593,13 @@ export function createBmwRoundelTexture() {
   });
   ctx.restore();
 
-  // Subtle curved clearcoat enamel reflection across top half
-  const sheen = ctx.createLinearGradient(120, 40, 320, 290);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.42)');
-  sheen.addColorStop(0.55, 'rgba(255,255,255,0.08)');
+  // Subtle curved enamel clearcoat reflection across top half
+  const sheen = ctx.createLinearGradient(110, 36, 330, 290);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.46)');
+  sheen.addColorStop(0.5, 'rgba(255,255,255,0.08)');
   sheen.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = sheen;
-  ctx.beginPath(); ctx.ellipse(cx - 24, cy - 86, 155, 88, -0.25, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx - 22, cy - 84, 158, 88, -0.25, 0, Math.PI * 2); ctx.fill();
 
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -597,40 +607,63 @@ export function createBmwRoundelTexture() {
   return t;
 }
 
-/* ==================== FLYING AIRPLANE TOWED SKY BANNER TEXTURE ==================== */
-export function createSkyBannerTexture(mainAr, subAr = 'HEY • PARIS & LOUVRE 3D', bgHex = '#151226') {
-  const { c, ctx } = makeCanvas(1024, 256);
-  const g = ctx.createLinearGradient(0, 0, 1024, 256);
-  g.addColorStop(0, bgHex);
-  g.addColorStop(0.5, '#2b1938');
-  g.addColorStop(1, bgHex);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 1024, 256);
+/* ==================== LUXURY PARISIAN BMW LICENSE PLATE TEXTURE ==================== */
+export function createBmwLicensePlateTexture() {
+  const { c, ctx } = makeCanvas(512, 128);
+  ctx.fillStyle = '#f4f6fa'; ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#141820'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, 504, 120);
+  ctx.fillStyle = '#0e49a8'; ctx.fillRect(8, 8, 56, 112);
+  ctx.fillStyle = '#f7d54e'; ctx.font = '700 22px Arial, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('★', 36, 46);
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 32px Arial, sans-serif';
+  ctx.fillText('F', 36, 98);
+  ctx.fillStyle = '#0e49a8'; ctx.fillRect(448, 8, 56, 112);
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 28px Arial, sans-serif';
+  ctx.fillText('75', 476, 82);
+  ctx.fillStyle = '#11151d'; ctx.font = '900 58px Arial, Helvetica, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('BMW • 19', 256, 84);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
 
-  // Double gold festival trim border
-  ctx.strokeStyle = '#f5cb6c'; ctx.lineWidth = 10; ctx.strokeRect(10, 10, 1004, 236);
-  ctx.strokeStyle = 'rgba(255, 240, 194, 0.55)'; ctx.lineWidth = 3; ctx.strokeRect(24, 24, 976, 208);
+/* ==================== ULTRA-READABLE ARABIC SKY BANNER TEXTURE ==================== */
+export function createSkyBannerTexture(mainAr, subAr = 'HEY • PARIS & LOUVRE 3D', accentHex = '#102148') {
+  const { c, ctx } = makeCanvas(1536, 384);
+  const draw = () => {
+    const g = ctx.createLinearGradient(0, 0, 1536, 384);
+    g.addColorStop(0, '#fffaf0');
+    g.addColorStop(0.5, '#f9ebca');
+    g.addColorStop(1, '#fff8e8');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 1536, 384);
 
-  // Subtle vertical cloth weave shading
-  for (let x = 0; x < 1024; x += 48) {
-    ctx.fillStyle = (x / 48) % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
-    ctx.fillRect(x, 16, 24, 224);
-  }
+    ctx.strokeStyle = accentHex; ctx.lineWidth = 22; ctx.strokeRect(11, 11, 1514, 362);
+    ctx.strokeStyle = '#d4a33d'; ctx.lineWidth = 8; ctx.strokeRect(30, 30, 1476, 324);
 
-  ctx.textAlign = 'center'; ctx.direction = 'rtl';
-  ctx.shadowColor = 'rgba(245, 203, 108, 0.55)'; ctx.shadowBlur = 14;
-  ctx.fillStyle = '#fff5d8';
-  ctx.font = 'bold 54px Amiri, Georgia, serif';
-  ctx.fillText(mainAr, 512, 128);
+    ctx.fillStyle = '#d4a33d';
+    [[44, 44], [1492, 44], [44, 340], [1492, 340]].forEach(([x, y]) => {
+      ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill();
+    });
 
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = '#f5cb6c';
-  ctx.font = '700 28px Cairo, sans-serif';
-  ctx.fillText(`✦  ${subAr}  ✦`, 512, 198);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'rtl';
+    ctx.fillStyle = '#0c1630';
+    ctx.font = '800 80px "Cairo", "Amiri", "Segoe UI", Tahoma, sans-serif';
+    ctx.fillText(mainAr, 768, 166);
+
+    ctx.fillStyle = '#8b1b2b';
+    ctx.font = '700 38px "Cairo", "Segoe UI", Tahoma, sans-serif';
+    ctx.fillText(`✦  ${subAr}  ✦`, 768, 286);
+  };
+  draw();
 
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
+  t.userData = { redraw: () => { draw(); t.needsUpdate = true; } };
   return t;
 }
 

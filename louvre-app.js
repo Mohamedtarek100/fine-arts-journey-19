@@ -13,7 +13,7 @@
 
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=24';
-import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=301';
+import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=31';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
@@ -555,7 +555,8 @@ function bootstrap() {
   };
 
   const world = new LouvreParisWorld3D(canvasEl, SITE_CONFIG, {
-    onReady() { window.setTimeout(dismissPreloader, 300); },
+    deferHeavyLoad: true,
+    onReady() { window.setTimeout(dismissPreloader, 260); },
     onLoadProgress(pct, labelAr) {
       if (preloaderLabel && labelAr) preloaderLabel.textContent = `${labelAr} (${pct}%)`;
     },
@@ -777,20 +778,30 @@ function bootstrap() {
   };
   window.setInterval(drawMiniMap, 120);
 
-  // Fast 20Hz live BMW Cockpit & Train Speedometer sync (works on BOTH Desktop & Mobile!)
-  window.setInterval(() => {
+  // Silky 60FPS requestAnimationFrame BMW Steering Wheel & Speedometer Loop (zero 50ms stutter!)
+  let wheelVisualDeg = 0;
+  let lastHudTxtAt = 0;
+  const syncCockpit60Fps = (now) => {
+    requestAnimationFrame(syncCockpit60Fps);
     if (!world.drivingBmw && !world.ridingTrain) return;
     const tel = world.getMiniMapTelemetry();
     if (tel.drivingBmw) {
-      if (bmwSpeedVal) bmwSpeedVal.textContent = String(tel.bmwKmh);
-      if (bmwGearVal) bmwGearVal.textContent = tel.bmwGear;
-      if (bmwWheelSvg) bmwWheelSvg.style.transform = `rotate(${tel.bmwSteerDeg}deg)`;
-      if (bmwWheelCtrl) bmwWheelCtrl.setAttribute('aria-valuenow', String(Math.round((tel.bmwSteerDeg / 240) * 100)));
-    }
-    if (tel.ridingTrain && trainSpeedVal) {
+      const targetDeg = Math.max(-175, Math.min(175, tel.bmwSteerDeg * 1.12));
+      wheelVisualDeg += (targetDeg - wheelVisualDeg) * 0.28;
+      if (Math.abs(wheelVisualDeg) < 0.15 && Math.abs(targetDeg) < 0.15) wheelVisualDeg = 0;
+      if (bmwWheelSvg) bmwWheelSvg.style.transform = `rotate3d(0, 0, 1, ${wheelVisualDeg.toFixed(1)}deg)`;
+      if (now - lastHudTxtAt > 55) {
+        lastHudTxtAt = now;
+        if (bmwSpeedVal) bmwSpeedVal.textContent = String(tel.bmwKmh);
+        if (bmwGearVal) bmwGearVal.textContent = tel.bmwGear;
+        if (bmwWheelCtrl) bmwWheelCtrl.setAttribute('aria-valuenow', String(Math.round((wheelVisualDeg / 175) * 100)));
+      }
+    } else if (tel.ridingTrain && trainSpeedVal && now - lastHudTxtAt > 55) {
+      lastHudTxtAt = now;
       trainSpeedVal.textContent = String(tel.trainKmh);
     }
-  }, 50);
+  };
+  requestAnimationFrame(syncCockpit60Fps);
 
   // ==================== LIVE 3D PAINTING STUDIO ON LOUVRE WALL ====================
   const paintCanvas = document.getElementById('lw-paint-canvas');
@@ -1202,6 +1213,28 @@ function bootstrap() {
       showToast(on ? '🧭 تم تفعيل الشعاع الذهبي السماوي فوق متحف اللوفر والتورتة حتى لا تتوه أبداً.' : 'تم إخفاء الشعاع الإرشادي السماوي.', 3600);
     });
   }
+  const fullscreenBtn = document.getElementById('gt-fullscreen-btn');
+  if (fullscreenBtn) {
+    const syncFsLabel = () => {
+      const isFs = Boolean(document.fullscreenElement);
+      fullscreenBtn.setAttribute('aria-pressed', String(isFs));
+      fullscreenBtn.textContent = isFs ? '⛶ الخروج من ملء الشاشة' : '⛶ وضع ملء الشاشة (رؤية أوسع)';
+    };
+    document.addEventListener('fullscreenchange', syncFsLabel);
+    fullscreenBtn.addEventListener('click', async () => {
+      toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        } else if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+      } catch {
+        showToast('📱 يمكنك تفعيل ملء الشاشة عبر تثبيت التطبيق على الشاشة الرئيسية.', 3800);
+      }
+      syncFsLabel();
+    });
+  }
   const quickSnapBtn = document.getElementById('gt-quick-snap-btn');
   if (quickSnapBtn) {
     quickSnapBtn.addEventListener('click', () => {
@@ -1250,25 +1283,44 @@ function bootstrap() {
   document.getElementById('bmw-horn-btn').addEventListener('click', () => audio.carHorn());
   document.getElementById('bmw-exit-btn').addEventListener('click', () => world.exitBmwDrive());
 
-  // Interactive Steering Wheel Drag + Left/Right Arrow Buttons
-  let wheelDragging = false, wheelStartX = 0;
+  // Silky Rotary + Horizontal Hybrid BMW Steering Wheel (True Multi-Touch pointerId Isolated!)
+  let wheelPointerId = null, wheelCenter = { x: 0, y: 0 }, wheelLastAng = 0, wheelAccumRad = 0, wheelStartX = 0, wheelUsedRotary = false;
   if (bmwWheelCtrl) {
     bmwWheelCtrl.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
+      if (wheelPointerId !== null) return;
+      wheelPointerId = e.pointerId;
       bmwWheelCtrl.setPointerCapture(e.pointerId);
       audio.ensure();
-      wheelDragging = true;
+      const r = bmwWheelCtrl.getBoundingClientRect();
+      wheelCenter = { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 };
+      const distFromCtr = Math.hypot(e.clientX - wheelCenter.x, e.clientY - wheelCenter.y);
+      wheelUsedRotary = distFromCtr > r.width * 0.16;
+      wheelLastAng = Math.atan2(e.clientY - wheelCenter.y, e.clientX - wheelCenter.x);
+      wheelAccumRad = 0;
       wheelStartX = e.clientX;
     });
     bmwWheelCtrl.addEventListener('pointermove', (e) => {
-      if (!wheelDragging) return;
+      if (e.pointerId !== wheelPointerId) return;
       e.stopPropagation();
-      const steer = Math.max(-1, Math.min(1, (e.clientX - wheelStartX) / 56));
+      let steer = 0;
+      if (wheelUsedRotary) {
+        const ang = Math.atan2(e.clientY - wheelCenter.y, e.clientX - wheelCenter.x);
+        let delta = ang - wheelLastAng;
+        if (delta > Math.PI) delta -= Math.PI * 2;
+        if (delta < -Math.PI) delta += Math.PI * 2;
+        wheelLastAng = ang;
+        wheelAccumRad = Math.max(-2.1, Math.min(2.1, wheelAccumRad + delta));
+        steer = Math.max(-1, Math.min(1, wheelAccumRad / 1.45));
+      } else {
+        steer = Math.max(-1, Math.min(1, (e.clientX - wheelStartX) / 54));
+      }
       world.setBmwWheelSteer(steer);
     });
-    const endWheelDrag = () => {
-      if (!wheelDragging) return;
-      wheelDragging = false;
+    const endWheelDrag = (e) => {
+      if (e.pointerId !== wheelPointerId) return;
+      wheelPointerId = null;
+      wheelAccumRad = 0;
       world.setBmwWheelSteer(0);
     };
     bmwWheelCtrl.addEventListener('pointerup', endWheelDrag);
@@ -1276,25 +1328,42 @@ function bootstrap() {
   }
   const bindHoldSteer = (btnEl, dir) => {
     if (!btnEl) return;
-    btnEl.addEventListener('pointerdown', (e) => { e.stopPropagation(); btnEl.setPointerCapture(e.pointerId); audio.ensure(); world.setBmwWheelSteer(dir); });
-    const stop = () => world.setBmwWheelSteer(0);
+    let btnPid = null;
+    btnEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      btnPid = e.pointerId;
+      btnEl.setPointerCapture(e.pointerId);
+      btnEl.classList.add('active');
+      audio.ensure();
+      world.setBmwWheelSteer(dir);
+    });
+    const stop = (e) => {
+      if (e.pointerId !== btnPid) return;
+      btnPid = null;
+      btnEl.classList.remove('active');
+      world.setBmwWheelSteer(0);
+    };
     btnEl.addEventListener('pointerup', stop);
     btnEl.addEventListener('pointercancel', stop);
   };
   bindHoldSteer(document.getElementById('bmw-steer-left'), -1);
   bindHoldSteer(document.getElementById('bmw-steer-right'), 1);
 
-  // Interactive Gas & Brake Pedals (Pointer + Touch + Mouse Click-Hold)
+  // Interactive Gas & Brake Pedals (Strict Multi-Touch pointerId Isolation!)
+  let gasPid = null, brakePid = null;
   if (bmwGasPedal) {
     bmwGasPedal.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
+      gasPid = e.pointerId;
       bmwGasPedal.setPointerCapture(e.pointerId);
       audio.ensure();
       gasPedalHeld = true;
       bmwGasPedal.classList.add('pressed');
       world.setBmwPedalInput(gasPedalHeld, brakePedalHeld);
     });
-    const endGas = () => {
+    const endGas = (e) => {
+      if (e.pointerId !== gasPid) return;
+      gasPid = null;
       gasPedalHeld = false;
       bmwGasPedal.classList.remove('pressed');
       world.setBmwPedalInput(gasPedalHeld, brakePedalHeld);
@@ -1305,13 +1374,16 @@ function bootstrap() {
   if (bmwBrakePedal) {
     bmwBrakePedal.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
+      brakePid = e.pointerId;
       bmwBrakePedal.setPointerCapture(e.pointerId);
       audio.ensure();
       brakePedalHeld = true;
       bmwBrakePedal.classList.add('pressed');
       world.setBmwPedalInput(gasPedalHeld, brakePedalHeld);
     });
-    const endBrake = () => {
+    const endBrake = (e) => {
+      if (e.pointerId !== brakePid) return;
+      brakePid = null;
       brakePedalHeld = false;
       bmwBrakePedal.classList.remove('pressed');
       world.setBmwPedalInput(gasPedalHeld, brakePedalHeld);
@@ -1394,7 +1466,7 @@ function bootstrap() {
 
   // ==================== JOYSTICK, TRUE PAUSE-AND-EXPLAIN TOUR CARD & 12-STATION MAP ====================
   const joyBase = document.querySelector('.joystick-base'), joyKnob = document.getElementById('joystick-knob');
-  let joyActive = false, joyOrigin = { x: 0, y: 0 };
+  let joyPointerId = null, joyOrigin = { x: 0, y: 0 };
   const updateJoystick = (cx, cy) => {
     const maxR = 32; let dx = cx - joyOrigin.x, dy = cy - joyOrigin.y;
     const dist = Math.hypot(dx, dy); if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
@@ -1402,12 +1474,13 @@ function bootstrap() {
     world.setJoystickInput(-dy / maxR, dx / maxR);
   };
   joyBase.addEventListener('pointerdown', (e) => {
-    e.stopPropagation(); joyBase.setPointerCapture(e.pointerId); audio.ensure();
+    e.stopPropagation(); if (joyPointerId !== null) return;
+    joyPointerId = e.pointerId; joyBase.setPointerCapture(e.pointerId); audio.ensure();
     const r = joyBase.getBoundingClientRect(); joyOrigin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    joyActive = true; updateJoystick(e.clientX, e.clientY);
+    updateJoystick(e.clientX, e.clientY);
   });
-  joyBase.addEventListener('pointermove', (e) => { if (!joyActive) return; e.stopPropagation(); updateJoystick(e.clientX, e.clientY); });
-  const endJoy = () => { if (!joyActive) return; joyActive = false; joyKnob.style.transform = 'translate3d(0, 0, 0)'; world.setJoystickInput(0, 0); };
+  joyBase.addEventListener('pointermove', (e) => { if (e.pointerId !== joyPointerId) return; e.stopPropagation(); updateJoystick(e.clientX, e.clientY); });
+  const endJoy = (e) => { if (e.pointerId !== joyPointerId) return; joyPointerId = null; joyKnob.style.transform = 'translate3d(0, 0, 0)'; world.setJoystickInput(0, 0); };
   joyBase.addEventListener('pointerup', endJoy); joyBase.addEventListener('pointercancel', endJoy);
 
   document.getElementById('cat-fold-btn').addEventListener('click', () => catGuideCard.classList.add('folded'));
@@ -1533,7 +1606,8 @@ function bootstrap() {
   const confettiBursts = [];
   const resizeGateCanvas = () => {
     if (!gateCanvas) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const isSmallMob = window.innerWidth < 768;
+    const dpr = Math.min(window.devicePixelRatio || 1, isSmallMob ? 1.0 : 1.5);
     gateCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
     gateCanvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
     if (gctx) gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1542,7 +1616,8 @@ function bootstrap() {
   window.addEventListener('resize', resizeGateCanvas, { passive: true });
 
   const bokehColors = ['rgba(245,199,107,0.42)', 'rgba(255,168,196,0.34)', 'rgba(164,124,255,0.34)', 'rgba(255,242,202,0.45)'];
-  for (let i = 0; i < 34; i++) {
+  const bokehCount = window.innerWidth < 768 ? 12 : 30;
+  for (let i = 0; i < bokehCount; i++) {
     bokehOrbs.push({
       x: Math.random() * window.innerWidth,
       y: Math.random() * window.innerHeight,
@@ -1662,8 +1737,67 @@ function bootstrap() {
   };
   renderPinBoxes();
 
+  // ==================== MANDATORY MOBILE LANDSCAPE ROTATION GATE ====================
+  const rotateGate = document.getElementById('rotate-landscape-gate');
+  const rotateLockBtn = document.getElementById('rotate-lock-btn');
+  let inGame3D = false;
+
+  const isPhonePortraitBlocked = () => {
+    if (!inGame3D) return false;
+    const minDim = Math.min(window.innerWidth, window.innerHeight);
+    return minDim <= 600 && window.innerHeight > window.innerWidth;
+  };
+
+  const launchActive3DExperience = () => {
+    world.setPortalPaused(false);
+    world.setOrientationPaused(false);
+    if (!shownWelcomeOnce) {
+      shownWelcomeOnce = true;
+      refreshWelcomeCopy();
+      openModal('welcome-museum-modal');
+    } else {
+      renderTourStoryCard(world.currentWaypointIdx, 'explaining');
+    }
+  };
+
+  const syncMobileOrientationGate = () => {
+    if (!rotateGate) return;
+    const blocked = isPhonePortraitBlocked();
+    rotateGate.classList.toggle('open', blocked);
+    rotateGate.setAttribute('aria-hidden', String(!blocked));
+    document.body.classList.toggle('rotate-locked', blocked);
+    if (blocked) {
+      world.setOrientationPaused(true);
+    } else if (inGame3D) {
+      launchActive3DExperience();
+    }
+  };
+
+  window.addEventListener('resize', syncMobileOrientationGate, { passive: true });
+  window.addEventListener('orientationchange', () => window.setTimeout(syncMobileOrientationGate, 120), { passive: true });
+  if (window.screen && window.screen.orientation && window.screen.orientation.addEventListener) {
+    window.screen.orientation.addEventListener('change', syncMobileOrientationGate);
+  }
+  if (rotateLockBtn) {
+    rotateLockBtn.addEventListener('click', async () => {
+      try {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+        }
+        if (window.screen?.orientation?.lock) {
+          await window.screen.orientation.lock('landscape');
+        }
+      } catch {
+        showToast('📱 قم بإمالة الهاتف بالعرض يدوياً لتبدأ الرحلة فوراً.', 3600);
+      }
+      window.setTimeout(syncMobileOrientationGate, 160);
+    });
+  }
+
   const openUnlockedLetter = (r) => {
     gateUnlocked = true;
+    inGame3D = false;
+    world.startHeavyAssets(); // Start loading 3D GLBs & HDRIs silently while user reads their personal letter!
     syncRoleAndGuide(r);
     accessGate.classList.add('hidden');
     accessGate.setAttribute('aria-hidden', 'true');
@@ -1675,22 +1809,26 @@ function bootstrap() {
     portal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('portal-open');
     world.setPortalPaused(true);
+    syncMobileOrientationGate();
   };
 
   const lockAccessGate = () => {
     try { window.sessionStorage.removeItem(SESSION_GATE_KEY); } catch { /* ignore */ }
     gateUnlocked = false;
+    inGame3D = false;
     gateBusy = false;
     enteredPin = '';
     shownWelcomeOnce = false;
     closeAllModals();
     toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
     world.setPortalPaused(true);
+    world.setOrientationPaused(false);
     world.pauseGuidedTour();
     world.stopDroneTour();
     world.stopBoulevardCabRide();
     if (world.drivingBmw) world.exitBmwDrive();
     if (world.ridingTrain) world.exitParisTrainRide(false);
+    syncMobileOrientationGate();
     portal.classList.add('hidden'); portal.setAttribute('aria-hidden', 'true');
     document.body.classList.add('portal-open', 'gate-locked');
     gateStatusMsg.textContent = ''; gateStatusMsg.classList.remove('ok');
@@ -1731,7 +1869,8 @@ function bootstrap() {
       return;
     }
 
-    // Valid code -> choreographed emerald/gold sequence + confetti burst + gilded Parisian curtain opening!
+    // Valid code -> begin background 3D asset preload immediately + play unlock celebration!
+    world.startHeavyAssets();
     try { window.sessionStorage.setItem(SESSION_GATE_KEY, JSON.stringify({ roleId: matchedRole.id })); } catch { /* ignore */ }
     audio.pinUnlock(Boolean(matchedRole.isHonoree));
     gateStatusMsg.textContent = `تم التحقق بنجاح — مرحباً يا ${matchedRole.nameAr} ✨`;
@@ -1786,13 +1925,24 @@ function bootstrap() {
     renderPinBoxes('normal');
   };
 
+  // Instant zero-delay touch/pointer keypad response (no 300ms mobile tap delay!)
   document.querySelectorAll('.gate-keypad .kp-key').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    const triggerKey = () => {
       btn.classList.add('pressed');
-      window.setTimeout(() => btn.classList.remove('pressed'), 140);
+      window.setTimeout(() => btn.classList.remove('pressed'), 120);
       if (btn.dataset.digit) appendPinDigit(btn.dataset.digit);
       else if (btn.dataset.action === 'back') backspacePin();
       else if (btn.dataset.action === 'clear') clearPin();
+    };
+    let lastPtrAt = 0;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      lastPtrAt = performance.now();
+      triggerKey();
+    });
+    btn.addEventListener('click', (e) => {
+      if (performance.now() - lastPtrAt < 450) { e.preventDefault(); return; }
+      triggerKey();
     });
   });
 
@@ -1814,12 +1964,14 @@ function bootstrap() {
     portal.classList.add('hidden');
     portal.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('portal-open');
-    world.setPortalPaused(false);
+    inGame3D = true;
     audio.chime();
-    if (!shownWelcomeOnce) {
-      shownWelcomeOnce = true; refreshWelcomeCopy(); openModal('welcome-museum-modal');
-    } else {
-      renderTourStoryCard(world.currentWaypointIdx, 'explaining');
+    if (isPhonePortraitBlocked()) {
+      syncMobileOrientationGate();
+      return;
+    }
+    launchActive3DExperience();
+    if (shownWelcomeOnce) {
       if (isAnasActive()) showToast('🧭 مرشدك السياحي الخاص «أنس حبيب» جاهز لمرافقتك الآن يا يوسف.', 4800);
       else window.setTimeout(() => audio.meow(), 350);
     }
@@ -1827,6 +1979,8 @@ function bootstrap() {
 
   visitorBtn.addEventListener('click', () => {
     if (!gateUnlocked) { lockAccessGate(); return; }
+    inGame3D = false;
+    syncMobileOrientationGate();
     if (world.drivingBmw) world.exitBmwDrive();
     if (world.ridingTrain) world.exitParisTrainRide(false);
     populatePersonalLetter(activeRole);

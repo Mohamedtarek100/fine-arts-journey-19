@@ -29,7 +29,7 @@
     href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700&family=Cinzel:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./louvre.css?v=301" />
+  <link rel="stylesheet" href="./louvre.css?v=31" />
 </head>
 <body class="portal-open gate-locked">
   <!-- Lightweight Gold HEY Curtain Preloader -->
@@ -228,6 +228,31 @@
     </div>
   </section>
 
+  <!-- ==================== MANDATORY MOBILE LANDSCAPE ROTATION GATE ==================== -->
+  <section id="rotate-landscape-gate" class="rotate-landscape-gate" role="dialog" aria-modal="true" aria-labelledby="rlg-title" aria-hidden="true">
+    <div class="rlg-card">
+      <div class="rlg-phone-stage" aria-hidden="true">
+        <svg class="rlg-arc-svg" viewBox="0 0 140 140" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M30 56 A44 44 0 0 1 88 26" stroke="#f5c76b" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 6" />
+          <path d="M84 18 L92 27 L80 31" stroke="#f5c76b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M110 84 A44 44 0 0 1 52 114" stroke="#76d0ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 6" />
+          <path d="M56 122 L48 113 L60 109" stroke="#76d0ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <div class="rlg-phone-icon">
+          <span class="rlg-phone-notch"></span>
+          <span class="rlg-phone-screen">HEY 3D</span>
+          <span class="rlg-phone-bar"></span>
+        </div>
+      </div>
+      <span class="rlg-badge">📱 الوضع الأفقي مطلوب لبدء الرحلة</span>
+      <h2 id="rlg-title">اقلب الهاتف بالعرض لبدء اللعبة</h2>
+      <p class="rlg-desc">
+        لتستمتع بشوارع باريس وقيادة الـ BMW بالدريكسيون وقطار اللوفر بوضوح كامل وبدون أي ضيق في الشاشة، قم بتدوير هاتفك للوضع الأفقي الآن وستبدأ الرحلة تلقائياً.
+      </p>
+      <button id="rotate-lock-btn" class="btn-royal-gold compact" type="button">📱 تدوير أفقي وملء الشاشة</button>
+    </div>
+  </section>
+
   <!-- ==================== PERSONALIZED FAMILY INVITATION LETTER (SHOWN AFTER CODE UNLOCK) ==================== -->
   <section id="louvre-portal" class="louvre-portal hidden" role="dialog" aria-modal="true" aria-labelledby="letter-title-ar" aria-hidden="true">
     <div class="lp-shell" id="lp-shell">
@@ -251,6 +276,8 @@
           <span class="mission-arrow" aria-hidden="true">← بالشغف والفرح ←</span>
           <span class="mission-chip gold">✦ الأفق: كلية الفنون الجميلة</span>
         </div>
+
+        <p id="lp-landscape-tip" class="lp-landscape-tip">📱 نصيحة لأفضل تجربة 3D: يُفضّل قلب الهاتف بالعرض (الوضع الأفقي) عند بدء الرحلة.</p>
 
         <div class="lp-actions">
           <button id="lp-enter-btn" class="btn-royal-gold" type="button">
@@ -337,6 +364,7 @@
 
       <p class="ptt-group-title">🌦️ الطقس والأدوات الاحترافية الجديدة</p>
       <button id="gt-beacon-btn" class="ptt-btn" type="button" aria-pressed="true">🧭 شعاع إرشاد اللوفر السماوي: مفعّل</button>
+      <button id="gt-fullscreen-btn" class="ptt-btn" type="button" aria-pressed="false">⛶ وضع ملء الشاشة (رؤية أوسع)</button>
       <button id="gt-quick-snap-btn" class="ptt-btn" type="button">📸 حفظ بطاقة باريس التذكارية فوراً (PNG)</button>
       <button id="gt-weather-btn" class="ptt-btn" type="button">☀️ طقس باريس: صحو</button>
       <button id="gt-paint-wall-btn" class="ptt-btn" type="button">🎨 مرسم جدار اللوفر وتعليق لوحتك بالـ 3D</button>
@@ -662,6 +690,6 @@
     </div>
   </div>
 
-  <script type="module" src="./louvre-app.js?v=301"></script>
+  <script type="module" src="./louvre-app.js?v=31"></script>
 </body>
 </html>
