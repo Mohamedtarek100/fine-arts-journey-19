@@ -26,6 +26,7 @@ import { SMAAPass } from './vendor/postprocessing/SMAAPass.js';
 import { OutputPass } from './vendor/postprocessing/OutputPass.js';
 import { ASSET_MANIFEST } from './src/assets/assetManifest.js?v=29';
 import { AssetManager } from './src/assets/AssetManager.js?v=29';
+import { CinematicCamera } from './src/story/CinematicCamera.js?v=35';
 
 const CAT_TAIL_BONES = ['Wolf_Tail_01_02SHJnt_37', 'Wolf_Tail_01_03SHJnt_36', 'Wolf_Tail_01_04SHJnt_35', 'Wolf_Tail_01_05SHJnt_34'];
 const _TMP_V1 = new THREE.Vector3();
@@ -382,7 +383,21 @@ export class LouvreParisWorld3D {
     this.carpetHalos = [];
     this.carpetHaloIdx = 0;
     this.storyChoiceCam = { active: false, anchor: new THREE.Vector3(), orbitAngle: 0, savedYaw: 0, savedPitch: 0 };
-    this.grandFinale = { active: false, time: 0, endingId: 'artist', dur: 22 };
+    this.grandFinale = { active: false, time: 0, endingId: 'artist', dur: 17.5 };
+    this.cinemaCam = null;
+    this.paintingSpotCones = [];
+    this.hallSkylightMat = null;
+    this.hallBeamMat = null;
+    this.atelierSpotCone = null;
+    this.innerArchGlow = null;
+    this.rotundaDomeMat = null;
+    this.museumDustPoints = null;
+    this.museumDustData = [];
+    this.atelierSparklePoints = null;
+    this.atelierSparkleVels = [];
+    this.atelierSparkleTime = -1;
+    this.dominoTimers = [];
+    this.museumAtmosphere = { mode: 'default', level: 0 };
 
     // Zone-based scene groups for instant indoor/outdoor culling
     this.outdoorCityGroup = new THREE.Group();
@@ -514,6 +529,7 @@ export class LouvreParisWorld3D {
     this.camera = new THREE.PerspectiveCamera(this.baseFov, aspect, 0.3, 435);
     this.camera.position.copy(this.playerPos);
     this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
+    this.cinemaCam = new CinematicCamera(this.camera);
 
     this.glContextLost = false;
     this.canvas.addEventListener('webglcontextlost', (e) => {
@@ -663,6 +679,8 @@ export class LouvreParisWorld3D {
     this.buildFiveHiddenMuseumSeals();
     this.buildRoyalFamilyVaultAndManifesto();
     this.buildGrandRotundaAndRealisticCake();
+    this.buildLouvreGoldenDustMotes();
+    this.buildAtelierSparkles();
     this.buildWeatherParticles();
     this.buildPawPrintPool();
     this.buildCarpetHaloPool();
@@ -891,6 +909,18 @@ export class LouvreParisWorld3D {
 
   updateZoneCulling(force = false) {
     const camZ = this.camera.position.z;
+    if (this.grandFinale.active) {
+      // Keep BOTH Royal Rotunda interior & Paris night skyline visible simultaneously for the continuous skyward zoom-out through the glass dome
+      const needUpdate = force || this.activeZone !== 'outdoor' || !this.louvreInteriorGroup.visible || !this.outdoorCityGroup.visible || !this.plazaBridgeGroup.visible;
+      if (!needUpdate) return;
+      this.activeZone = 'outdoor';
+      this.outdoorCityGroup.visible = true;
+      this.plazaBridgeGroup.visible = true;
+      this.louvreInteriorGroup.visible = true;
+      for (let i = 0; i < this.louvreSpotLights.length; i++) this.louvreSpotLights[i].visible = true;
+      if (this.sunLight) this.sunLight.castShadow = false;
+      return;
+    }
     const nextZone = camZ < -8.5 && !this.droneActive ? 'indoor' : 'outdoor';
     const isIndoor = nextZone === 'indoor';
     const showInterior = isIndoor || camZ < 48 || this.droneActive;
@@ -2427,17 +2457,23 @@ export class LouvreParisWorld3D {
 
   startGrandFinaleFlight(endingId = 'artist') {
     this.exitStoryChoiceCamera();
+    if (this.cinemaCam && this.cinemaCam.active) this.cinemaCam.stop(false);
     if (this.drivingBmw) this.exitBmwDrive();
     if (this.ridingTrain) this.exitParisTrainRide(false);
     this.stopDroneTour(); this.stopBoulevardCabRide(); this.setGuidePhase('idle');
     this.grandFinale.active = true;
     this.grandFinale.time = 0;
     this.grandFinale.endingId = endingId;
-    this.setTimeOfDay(endingId === 'artist' ? 'sunset' : 'night');
-    this.droneShowLockedFormation = endingId === 'artist' ? 2 : endingId === 'family' ? 1 : 0;
-    this.droneShowFormationIdx = this.droneShowLockedFormation;
+    this.setTimeOfDay('night');
+    this.droneShowLockedFormation = 0; // Start with luminous "19", then Royal Star, then "YOMNA"
+    this.droneShowFormationIdx = 0;
+    this.camera.fov = 46;
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(0.45, 3.85, -89.4);
+    this.camera.lookAt(0, 3.45, -93);
     this.playerPos.set(0, 1.68, 22);
     this.updateZoneCulling(true);
+    this.launchFireworks();
     this.releaseBirthdayLanterns();
     if (endingId === 'family') this.releaseBirthdayLanterns();
     this.launchLouvreRocketShow();
@@ -2449,12 +2485,230 @@ export class LouvreParisWorld3D {
     if (!this.grandFinale.active) return;
     this.grandFinale.active = false;
     this.droneShowLockedFormation = -1;
+    this.camera.fov = this.baseFov;
+    this.camera.updateProjectionMatrix();
     this.playerPos.set(0, 1.68, 20.5);
     this.targetYaw = 0; this.playerYaw = 0; this.targetPitch = 0.06; this.playerPitch = 0.06;
     this.camera.position.copy(this.playerPos);
     this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
     this.updateZoneCulling(true);
     if (this.callbacks.onGrandFinaleChange) this.callbacks.onGrandFinaleChange(false, this.grandFinale.endingId);
+  }
+
+  /* ==================== AAA CINEMA DIRECTOR RIG & LOUVRE ATMOSPHERE CHOREOGRAPHY (v35) ==================== */
+  playCinemaSequence(keyframes, onComplete = null) {
+    if (!this.cinemaCam || !Array.isArray(keyframes) || !keyframes.length) {
+      if (typeof onComplete === 'function') onComplete({ skipped: false });
+      return;
+    }
+    this.exitStoryChoiceCamera();
+    if (this.storyCamGlide) { this.storyCamGlide.active = false; this.storyCamGlide.onDone = null; }
+    this.stopDroneTour(); this.stopBoulevardCabRide(); this.setGuidePhase('idle');
+    this.cinemaCam.playSequence(keyframes, {
+      restoreFov: this.baseFov,
+      onSegmentStart: () => { this.updateZoneCulling(true); },
+      restoreFn: () => {
+        if (!this.grandFinale.active && !this.drivingBmw && !this.ridingTrain) {
+          this.camera.position.copy(this.playerPos);
+          this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
+          this.updateZoneCulling(true);
+        }
+      },
+      onComplete,
+    });
+    this.updateZoneCulling(true);
+  }
+
+  skipCinemaSequence() {
+    if (this.cinemaCam && this.cinemaCam.active) {
+      this.cinemaCam.skip();
+      return true;
+    }
+    if (this.grandFinale.active) {
+      this.stopGrandFinaleFlight();
+      return true;
+    }
+    return false;
+  }
+
+  igniteMuseumDominoSpotlights(onStep = null) {
+    for (let i = 0; i < this.dominoTimers.length; i++) clearTimeout(this.dominoTimers[i]);
+    this.dominoTimers.length = 0;
+
+    // Momentarily hush hall spotlights so each painting beam ignites in dramatic staggered domino order
+    for (let i = 0; i < this.paintingSpotCones.length; i++) {
+      this.paintingSpotCones[i].material.opacity = 0.03;
+    }
+    for (let i = 0; i < this.louvreSpotLights.length; i++) {
+      this.louvreSpotLights[i].intensity = 3;
+    }
+    if (this.hallSkylightMat) this.hallSkylightMat.opacity = 0.24;
+    if (this.hallBeamMat) this.hallBeamMat.opacity = 0.14;
+    if (this.museumDustPoints) this.museumDustPoints.material.opacity = 0.26;
+
+    const total = Math.max(4, this.paintingSpotCones.length);
+    for (let idx = 0; idx < total; idx++) {
+      const tid = setTimeout(() => {
+        if (this.disposed) return;
+        const cone = this.paintingSpotCones[idx];
+        if (cone) cone.material.opacity = 0.34;
+        const spot = this.louvreSpotLights[idx];
+        if (spot) spot.intensity = 28;
+        if (this.hallSkylightMat) this.hallSkylightMat.opacity = 0.28 + (idx + 1) * 0.065;
+        if (this.hallBeamMat) this.hallBeamMat.opacity = 0.16 + (idx + 1) * 0.035;
+        if (this.museumDustPoints) this.museumDustPoints.material.opacity = 0.3 + (idx + 1) * 0.055;
+        if (typeof onStep === 'function') onStep(idx);
+      }, 420 + idx * 420);
+      this.dominoTimers.push(tid);
+    }
+
+    const settleId = setTimeout(() => {
+      if (this.disposed) return;
+      for (let i = 0; i < this.paintingSpotCones.length; i++) {
+        this.paintingSpotCones[i].material.opacity = 0.24;
+      }
+      for (let i = 0; i < this.louvreSpotLights.length; i++) {
+        this.louvreSpotLights[i].intensity = 23;
+      }
+    }, 420 + total * 420 + 600);
+    this.dominoTimers.push(settleId);
+  }
+
+  setMuseumAtmosphere(mode = 'default', level = 0) {
+    this.museumAtmosphere.mode = mode;
+    this.museumAtmosphere.level = level;
+    if (mode === 'awakening') {
+      const lv = Math.max(0, Math.min(4, Number(level) || 0));
+      if (this.hallSkylightMat) {
+        this.hallSkylightMat.color.setHex(0xffe9be);
+        this.hallSkylightMat.opacity = 0.42 + lv * 0.08;
+      }
+      if (this.hallBeamMat) this.hallBeamMat.opacity = 0.22 + lv * 0.05;
+      if (this.museumDustPoints) this.museumDustPoints.material.opacity = 0.3 + lv * 0.08;
+      for (let i = 0; i < this.paintingSpotCones.length; i++) {
+        this.paintingSpotCones[i].material.opacity = i < lv ? 0.3 : 0.2;
+      }
+      for (let i = 0; i < this.louvreSpotLights.length; i++) {
+        this.louvreSpotLights[i].intensity = 20 + lv * 2.8;
+      }
+      if (!this.uvMode && this.playerLantern) {
+        this.playerLantern.color.setHex(0xffe2a8);
+        this.playerLantern.intensity = 14 + lv * 1.5;
+      }
+    } else if (mode === 'atelier') {
+      if (this.atelierSpotCone) this.atelierSpotCone.material.opacity = 0.46;
+      if (this.innerArchGlow) this.innerArchGlow.material.opacity = 0.92;
+      if (this.museumDustPoints) this.museumDustPoints.material.opacity = 0.56;
+      if (this.rotundaDomeMat) this.rotundaDomeMat.opacity = 0.62;
+      this.triggerAtelierSparkles();
+    } else if (mode === 'intimate') {
+      if (this.hallSkylightMat) {
+        this.hallSkylightMat.color.setHex(0xffc77a);
+        this.hallSkylightMat.opacity = 0.26;
+      }
+      if (this.hallBeamMat) this.hallBeamMat.opacity = 0.16;
+      if (this.innerArchGlow) this.innerArchGlow.material.opacity = 0.72;
+      if (this.museumDustPoints) this.museumDustPoints.material.opacity = 0.5;
+      if (this.rotundaDomeMat) this.rotundaDomeMat.opacity = 0.68;
+      if (!this.uvMode && this.playerLantern) {
+        this.playerLantern.color.setHex(0xffbd66);
+        this.playerLantern.intensity = 20;
+      }
+    } else {
+      if (this.hallSkylightMat) {
+        this.hallSkylightMat.color.setHex(0xffe8b8);
+        this.hallSkylightMat.opacity = 0.5;
+      }
+      if (this.hallBeamMat) this.hallBeamMat.opacity = 0.26;
+      if (this.atelierSpotCone) this.atelierSpotCone.material.opacity = 0.16;
+      if (this.innerArchGlow) this.innerArchGlow.material.opacity = 0.26;
+      if (this.museumDustPoints) this.museumDustPoints.material.opacity = 0.28;
+      if (this.rotundaDomeMat) this.rotundaDomeMat.opacity = 0.48;
+      for (let i = 0; i < this.paintingSpotCones.length; i++) this.paintingSpotCones[i].material.opacity = 0.2;
+      for (let i = 0; i < this.louvreSpotLights.length; i++) this.louvreSpotLights[i].intensity = 22;
+      if (!this.uvMode && this.playerLantern) {
+        this.playerLantern.color.setHex(0xffdca0);
+        this.playerLantern.intensity = 14;
+      }
+    }
+  }
+
+  buildLouvreGoldenDustMotes() {
+    const count = this.isMobile ? 105 : 175;
+    const pos = new Float32Array(count * 3);
+    this.museumDustData = [];
+    for (let i = 0; i < count; i++) {
+      const x = (Math.random() - 0.5) * 14.4;
+      const y = 0.9 + Math.random() * 8.1;
+      const z = -9.5 - Math.random() * 93.0;
+      pos[i * 3] = x;
+      pos[i * 3 + 1] = y;
+      pos[i * 3 + 2] = z;
+      this.museumDustData.push({
+        baseX: x,
+        baseY: y,
+        z,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.35 + Math.random() * 0.55,
+        ampX: 0.14 + Math.random() * 0.26,
+        ampY: 0.18 + Math.random() * 0.32,
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      size: this.isMobile ? 0.22 : 0.19,
+      map: this.glowTex,
+      color: 0xffe49c,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.museumDustPoints = new THREE.Points(geo, mat);
+    this.museumDustPoints.userData.dynamic = true;
+    this.louvreInteriorGroup.add(this.museumDustPoints);
+  }
+
+  buildAtelierSparkles() {
+    const count = this.isMobile ? 48 : 76;
+    const pos = new Float32Array(count * 3);
+    this.atelierSparkleVels = [];
+    for (let i = 0; i < count; i++) {
+      this.atelierSparkleVels.push({
+        x: -(0.8 + Math.random() * 2.2),
+        y: (Math.random() - 0.35) * 2.6,
+        z: (Math.random() - 0.5) * 3.8,
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 0.34,
+      map: this.glowTex,
+      color: 0xffea9e,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.atelierSparklePoints = new THREE.Points(geo, mat);
+    this.atelierSparklePoints.position.set(7.95, 3.75, -27);
+    this.atelierSparklePoints.userData.dynamic = true;
+    this.louvreInteriorGroup.add(this.atelierSparklePoints);
+  }
+
+  triggerAtelierSparkles() {
+    if (!this.atelierSparklePoints) return;
+    this.atelierSparkleTime = 0;
+    const arr = this.atelierSparklePoints.geometry.attributes.position.array;
+    for (let i = 0; i < this.atelierSparkleVels.length; i++) {
+      arr[i * 3] = (Math.random() - 0.5) * 0.25;
+      arr[i * 3 + 1] = (Math.random() - 0.5) * 2.2;
+      arr[i * 3 + 2] = (Math.random() - 0.5) * 3.2;
+    }
+    this.atelierSparklePoints.geometry.attributes.position.needsUpdate = true;
+    this.atelierSparklePoints.material.opacity = 1;
   }
 
   buildCarpetHaloPool() {
@@ -2599,6 +2853,9 @@ export class LouvreParisWorld3D {
   }
 
   releaseStoryCamera() {
+    if (this.cinemaCam && this.cinemaCam.active) {
+      this.cinemaCam.stop(false);
+    }
     if (this.storyCamGlide) {
       this.storyCamGlide.active = false;
       this.storyCamGlide.onDone = null;
@@ -2956,7 +3213,9 @@ export class LouvreParisWorld3D {
       hall.add(wall, cornice);
     });
     [-6.0, 6.0].forEach((x) => { const ceilSide = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.45, hallLen + 1), this.mats.marble); ceilSide.position.set(x, 9.7, hallMidZ); hall.add(ceilSide); });
-    const skylight = new THREE.Mesh(new THREE.PlaneGeometry(5.6, hallLen), new THREE.MeshBasicMaterial({ color: 0xffe8b8, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+    const skylightMat = new THREE.MeshBasicMaterial({ color: 0xffe8b8, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+    this.hallSkylightMat = skylightMat;
+    const skylight = new THREE.Mesh(new THREE.PlaneGeometry(5.6, hallLen), skylightMat);
     skylight.rotation.x = Math.PI / 2; skylight.position.set(0, 9.85, hallMidZ); hall.add(skylight);
 
     const colPositions = [];
@@ -2988,9 +3247,19 @@ export class LouvreParisWorld3D {
     hall.add(bSeat, bTrim, bLeg);
 
     const beamZs = [-19, -34, -48, -62, -75];
-    const beamInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(4.6, 10.8), new THREE.MeshBasicMaterial({ map: this.beamTex, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }), beamZs.length);
+    const beamMat = new THREE.MeshBasicMaterial({ map: this.beamTex, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
+    this.hallBeamMat = beamMat;
+    const beamInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(4.6, 10.8), beamMat, beamZs.length);
     beamZs.forEach((z, i) => { dummy.position.set(0, 5.0, z); dummy.rotation.set(0, 0, 0.14); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); beamInst.setMatrixAt(i, dummy.matrix); });
     hall.add(beamInst);
+
+    // Golden Archway Portal illuminating the passage from the Grand Gallery into the Inner Royal Dome Hall
+    const innerArchMat = new THREE.MeshBasicMaterial({ color: 0xffe394, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false });
+    const innerArch = new THREE.Mesh(new THREE.TorusGeometry(4.35, 0.14, 10, 40, Math.PI), innerArchMat);
+    innerArch.position.set(0, 4.4, -80.4);
+    innerArch.userData.dynamic = true;
+    this.innerArchGlow = innerArch;
+    hall.add(innerArch);
   }
 
   buildFiveHiddenMuseumSeals() {
@@ -3034,6 +3303,8 @@ export class LouvreParisWorld3D {
     const lampHood = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.35, 10), this.mats.gold); lampHood.rotation.z = Math.PI / 2; lampHood.position.set(0, h * 0.5 + 0.34, 0.66);
     const spotCone = new THREE.Mesh(new THREE.ConeGeometry(2.1, 4.2, 14, 1, true), new THREE.MeshBasicMaterial({ map: this.beamTex, color: 0xffe6b0, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
     spotCone.position.set(0, 0.1, 0.65); spotCone.rotation.x = 0.14;
+    spotCone.userData.dynamic = true;
+    group.userData.spotCone = spotCone;
     group.add(outerFrame, innerLip, art, lampArm, lampHood, spotCone);
     return group;
   }
@@ -3096,6 +3367,7 @@ export class LouvreParisWorld3D {
 
       const wallArt = this.createFramedGalleryPainting(st.ch?.image || './assets/art/chapter1-childhood.jpg', uvSecrets[idx], `CH-0${idx + 1}`);
       wallArt.position.set(st.wallX, 3.7, st.z); wallArt.rotation.y = st.rotY; this.louvreInteriorGroup.add(wallArt);
+      if (wallArt.userData.spotCone) this.paintingSpotCones.push(wallArt.userData.spotCone);
 
       if (!this.isMobile) {
         const spot = new THREE.SpotLight(0xffe7b8, 22, 16, Math.PI / 5, 0.5, 1.4);
@@ -3120,7 +3392,13 @@ export class LouvreParisWorld3D {
     const wallGrp = new THREE.Group(); wallGrp.position.set(8.24, 3.75, -27); wallGrp.rotation.y = -Math.PI / 2;
     const outer = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.15, 0.2), this.mats.goldGlow);
     const canvasPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.75, 2.75), new THREE.MeshStandardMaterial({ map: this.customPaintingTex, roughness: 0.35 }));
-    canvasPlane.position.z = 0.12; wallGrp.add(outer, canvasPlane); this.louvreInteriorGroup.add(wallGrp);
+    canvasPlane.position.z = 0.12;
+    const aArm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.68), this.mats.gold); aArm.position.set(0, 1.84, 0.36);
+    const aHood = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.5, 10), this.mats.gold); aHood.rotation.z = Math.PI / 2; aHood.position.set(0, 1.84, 0.68);
+    const aCone = new THREE.Mesh(new THREE.ConeGeometry(2.3, 4.4, 14, 1, true), new THREE.MeshBasicMaterial({ map: this.beamTex, color: 0xffebae, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+    aCone.position.set(0, 0.12, 0.7); aCone.rotation.x = 0.14; aCone.userData.dynamic = true;
+    this.atelierSpotCone = aCone;
+    wallGrp.add(outer, canvasPlane, aArm, aHood, aCone); this.louvreInteriorGroup.add(wallGrp);
 
     const easel = new THREE.Group(); easel.position.set(4.8, 0, -27); easel.rotation.y = -0.55;
     [-0.38, 0.38].forEach((lx) => { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 2.35, 8), this.mats.woodDark); leg.position.set(lx, 1.12, 0); leg.rotation.z = -lx * 0.22; leg.rotation.x = -0.14; easel.add(leg); });
@@ -3206,7 +3484,9 @@ export class LouvreParisWorld3D {
     const floor = new THREE.Mesh(new THREE.CircleGeometry(12.6, 44), this.mats.marble); floor.rotation.x = -Math.PI / 2; floor.position.y = 0;
     const goldInlay = new THREE.Mesh(new THREE.RingGeometry(4.2, 4.48, 44), this.mats.goldOverlay); goldInlay.rotation.x = -Math.PI / 2; goldInlay.position.y = 0.05;
     const rotWall = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, 10.6, 32, 1, true, Math.PI * 0.18, Math.PI * 1.64), new THREE.MeshStandardMaterial({ map: this.wallPanelTex, roughness: 0.65, side: THREE.BackSide })); rotWall.position.y = 5.3;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(12.6, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), new THREE.MeshStandardMaterial({ color: 0xf4cf7c, metalness: 0.78, roughness: 0.22, wireframe: true, transparent: true, opacity: 0.48 })); dome.position.y = 9.6;
+    const domeMat = new THREE.MeshStandardMaterial({ color: 0xf4cf7c, metalness: 0.78, roughness: 0.22, wireframe: true, transparent: true, opacity: 0.48 });
+    this.rotundaDomeMat = domeMat;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(12.6, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.48), domeMat); dome.position.y = 9.6;
     rotunda.add(floor, goldInlay, rotWall, dome);
 
     const rotCols = [];
@@ -3943,17 +4223,17 @@ export class LouvreParisWorld3D {
     const t = this.clock.getElapsedTime();
     const damp = 1 - Math.exp(-7.2 * dt);
 
-    const speedFovBoost = this.drivingBmw ? Math.min(12, Math.abs(this.bmwSpeed) * 0.35) : 0;
-    const desiredFov = this.storyChoiceCam.active
-      ? this.baseFov + 14
-      : this.grandFinale.active
-        ? this.baseFov + 6
+    if (!(this.cinemaCam && this.cinemaCam.active) && !this.grandFinale.active) {
+      const speedFovBoost = this.drivingBmw ? Math.min(12, Math.abs(this.bmwSpeed) * 0.35) : 0;
+      const desiredFov = this.storyChoiceCam.active
+        ? this.baseFov + 14
         : this.zoomed
           ? 24
           : this.baseFov + speedFovBoost;
-    if (Math.abs(this.camera.fov - desiredFov) > 0.08) {
-      this.camera.fov += (desiredFov - this.camera.fov) * damp;
-      this.camera.updateProjectionMatrix();
+      if (Math.abs(this.camera.fov - desiredFov) > 0.08) {
+        this.camera.fov += (desiredFov - this.camera.fov) * damp;
+        this.camera.updateProjectionMatrix();
+      }
     }
 
     this.updateZoneCulling(false);
@@ -4248,8 +4528,10 @@ export class LouvreParisWorld3D {
       }
     }
 
-    // ---- 2. PC-STYLE CINEMATIC GLIDE, CHOICE ZOOM-OUT, GRAND FINALE FILM, TRAIN, BMW & FREE WALK ----
-    if (this.storyCamGlide && this.storyCamGlide.active && !this.portalPaused && !this.orientationPaused) {
+    // ---- 2. AAA CINEMA DIRECTOR RIG, GLIDE, CHOICE ZOOM-OUT, 3-STAGE GRAND FINALE, TRAIN, BMW & FREE WALK ----
+    if (this.cinemaCam && this.cinemaCam.active && !this.portalPaused && !this.orientationPaused) {
+      this.cinemaCam.update(dt);
+    } else if (this.storyCamGlide && this.storyCamGlide.active && !this.portalPaused && !this.orientationPaused) {
       this.storyCamGlide.time += dt;
       const rawP = Math.min(1, this.storyCamGlide.time / this.storyCamGlide.dur);
       const ease = rawP < 0.5 ? 2 * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 2) / 2;
@@ -4267,20 +4549,81 @@ export class LouvreParisWorld3D {
       }
     } else if (this.grandFinale.active && !this.portalPaused && !this.orientationPaused) {
       this.grandFinale.time += dt;
-      const p = Math.min(1, this.grandFinale.time / this.grandFinale.dur);
-      // Sweeping cinematic flight: rises out of Cour Napoléon past glowing waterfalls & Pyramid up toward the 3D Drone Light Show!
-      const camZ = THREE.MathUtils.lerp(18, 92, p);
-      const camY = THREE.MathUtils.lerp(2.6, 22.0, Math.sin(p * Math.PI * 0.65));
-      const camX = Math.sin(p * Math.PI * 1.6) * 14.0;
-      this.camera.position.lerp(_TMP_V1.set(camX, camY, camZ), 1 - Math.exp(-3.8 * dt));
-      this._tmpLook.set(0, THREE.MathUtils.lerp(8, 34, p), -12);
-      this.camera.lookAt(this._tmpLook);
-      this.playerPos.set(0, 1.68, Math.max(16, camZ));
-      if (p > 0.58 && this.droneShowLockedFormation !== 3) {
-        this.droneShowLockedFormation = 3; // Morph sky drones into luminous "YOMNA" for the finale climax!
-        this.droneShowFormationIdx = 3;
+      const ft = this.grandFinale.time;
+      const dur = this.grandFinale.dur;
+      let targetFov = 68;
+      if (ft < 1.8) {
+        // Beat 1 (0..1.8s): Tight emotional close-up on candles 1 & 9 extinguishing into embers + indoor fireworks
+        const u = Math.min(1, ft / 1.8);
+        const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        this.camera.position.set(
+          THREE.MathUtils.lerp(0.45, 0.0, e) + Math.sin(ft * 1.4) * 0.04,
+          THREE.MathUtils.lerp(3.85, 4.45, e) + Math.cos(ft * 1.1) * 0.03,
+          THREE.MathUtils.lerp(-89.4, -88.2, e)
+        );
+        this._tmpLook.set(0, THREE.MathUtils.lerp(3.45, 3.85, e), -93);
+        this.camera.lookAt(this._tmpLook);
+        targetFov = THREE.MathUtils.lerp(46, 48, e);
+      } else if (ft < 5.6) {
+        // Beat 2 (1.8..5.6s): Continuous crane pull-back & skyward ascent rising right up through the golden Royal Dome into Paris night sky
+        const u = Math.min(1, (ft - 1.8) / 3.8);
+        const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        const omp = 1 - e;
+        // Quadratic Bezier P0(0, 4.45, -88.2) -> P1(2.2, 32.5, -85.0) -> P2(12.0, 29.0, 46.0) cleanly clears Dome & Louvre roof
+        const cx = omp * omp * 0.0 + 2 * omp * e * 2.2 + e * e * 12.0;
+        const cy = omp * omp * 4.45 + 2 * omp * e * 32.5 + e * e * 29.0;
+        const cz = omp * omp * -88.2 + 2 * omp * e * -85.0 + e * e * 46.0;
+        this.camera.position.set(cx, cy, cz);
+        this._tmpLook.set(
+          THREE.MathUtils.lerp(0, 0, e),
+          THREE.MathUtils.lerp(3.85, 29.0, e),
+          THREE.MathUtils.lerp(-93.0, -12.0, e)
+        );
+        this.camera.lookAt(this._tmpLook);
+        targetFov = THREE.MathUtils.lerp(48, 72, e);
+        if (u > 0.55 && this.droneShowLockedFormation !== 1) {
+          this.droneShowLockedFormation = 1; // Morph drones to Royal Louvre Star as we burst into the Paris sky
+          this.droneShowFormationIdx = 1;
+        }
+      } else if (ft < 12.2) {
+        // Beat 3a (5.6..12.2s): Hero wide panorama over Cour Napoléon framing Pyramid, 19 Lanterns, Fireworks & 3D Drone Show
+        const u = Math.min(1, (ft - 5.6) / 6.6);
+        const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        this.camera.position.set(
+          THREE.MathUtils.lerp(12.0, 14.5, e) + Math.sin(ft * 0.7) * 0.18,
+          THREE.MathUtils.lerp(29.0, 25.0, e) + Math.cos(ft * 0.6) * 0.14,
+          THREE.MathUtils.lerp(46.0, 88.0, e)
+        );
+        this._tmpLook.set(0, THREE.MathUtils.lerp(29.0, 32.5, e), -12.0);
+        this.camera.lookAt(this._tmpLook);
+        targetFov = THREE.MathUtils.lerp(72, 68, e);
+        if (u > 0.42 && this.droneShowLockedFormation !== 3) {
+          this.droneShowLockedFormation = 3; // Morph sky drones into luminous "YOMNA" for the climax
+          this.droneShowFormationIdx = 3;
+        }
+      } else {
+        // Beat 3b (12.2..17.5s): Grand Paris Skyline Pull-Back uniting Sparkling Eiffel Tower (left) + Louvre YOMNA Drone Show & Fireworks (right)
+        const u = Math.min(1, (ft - 12.2) / Math.max(0.5, dur - 12.2));
+        const e = 1 - Math.pow(1 - u, 3);
+        this.camera.position.set(
+          THREE.MathUtils.lerp(14.5, 13.5, e),
+          THREE.MathUtils.lerp(25.0, 29.5, e),
+          THREE.MathUtils.lerp(88.0, 196.0, e)
+        );
+        this._tmpLook.set(
+          THREE.MathUtils.lerp(0.0, -18.5, e),
+          THREE.MathUtils.lerp(32.5, 34.5, e),
+          THREE.MathUtils.lerp(-12.0, 40.0, e)
+        );
+        this.camera.lookAt(this._tmpLook);
+        targetFov = THREE.MathUtils.lerp(68, 72, e);
       }
-      if (p >= 1) this.stopGrandFinaleFlight();
+      if (Math.abs(this.camera.fov - targetFov) > 0.03) {
+        this.camera.fov = targetFov;
+        this.camera.updateProjectionMatrix();
+      }
+      this.playerPos.set(0, 1.68, Math.max(16, this.camera.position.z));
+      if (ft >= dur) this.stopGrandFinaleFlight();
     } else if (this.storyChoiceCam.active && !this.portalPaused && !this.orientationPaused) {
       // Dramatic PC-game cinematic camera zoom-out & gentle 3D orbit around the visitor, guide & landmark!
       this.storyChoiceCam.orbitAngle += dt * 0.14;
@@ -4755,8 +5098,31 @@ export class LouvreParisWorld3D {
       }
     }
 
-    // Indoor-only Louvre Gallery & Birthday Cake updates (skipped completely while outside on Champs-Élysées!)
-    if (this.louvreInteriorGroup.visible && camZ < 28) {
+    // Indoor-only Louvre Gallery, Golden Dust Motes, Atelier Sparkles & Birthday Cake updates
+    if (this.louvreInteriorGroup.visible && (camZ < 28 || this.grandFinale.active)) {
+      if (this.museumDustPoints && this.museumDustData.length) {
+        const dArr = this.museumDustPoints.geometry.attributes.position.array;
+        for (let i = 0; i < this.museumDustData.length; i++) {
+          const md = this.museumDustData[i];
+          const ph = t * md.speed + md.phase;
+          dArr[i * 3] = md.baseX + Math.sin(ph) * md.ampX;
+          dArr[i * 3 + 1] = md.baseY + Math.cos(ph * 0.8) * md.ampY;
+        }
+        this.museumDustPoints.geometry.attributes.position.needsUpdate = true;
+      }
+      if (this.atelierSparkleTime >= 0 && this.atelierSparklePoints) {
+        this.atelierSparkleTime += dt;
+        const sArr = this.atelierSparklePoints.geometry.attributes.position.array;
+        for (let i = 0; i < this.atelierSparkleVels.length; i++) {
+          const sv = this.atelierSparkleVels[i];
+          sArr[i * 3] += sv.x * dt;
+          sArr[i * 3 + 1] += (sv.y - 0.65 * this.atelierSparkleTime) * dt;
+          sArr[i * 3 + 2] += sv.z * dt;
+        }
+        this.atelierSparklePoints.geometry.attributes.position.needsUpdate = true;
+        this.atelierSparklePoints.material.opacity = Math.max(0, 1 - this.atelierSparkleTime / 3.4);
+        if (this.atelierSparkleTime > 3.4) this.atelierSparkleTime = -1;
+      }
       for (let i = 0; i < this.floatingProps.length; i++) { const fp = this.floatingProps[i]; fp.mesh.position.y = fp.baseY + Math.sin(t * fp.speed) * 0.09; fp.mesh.rotation.y += dt * 0.4; }
       for (let i = 0; i < this.parchments.length; i++) { const pc = this.parchments[i]; pc.mesh.position.y = pc.baseY + Math.sin(t * 1.8 + pc.phase) * 0.07; }
 

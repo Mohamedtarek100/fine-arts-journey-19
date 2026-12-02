@@ -31,9 +31,18 @@ body.grand-finale-active .sd-interact-pill,
 body.grand-finale-active .sd-subtitle-bar,
 body.grand-finale-active .sd-pause-btn,
 body.sd-cutscene-active .sd-mission-card,
-body.sd-cutscene-active .sd-interact-pill {
+body.sd-cutscene-active .sd-interact-pill,
+body.sd-cutscene-active .sd-pause-btn {
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+/* v35 Refined 7.5vh Cinema Letterbox Bars */
+body.sd-cutscene-active .cinema-letterbox.active .cinema-bar-top,
+body.sd-cutscene-active .cinema-letterbox.active .cinema-bar-bottom,
+body.grand-finale-active .cinema-letterbox.active .cinema-bar-top,
+body.grand-finale-active .cinema-letterbox.active .cinema-bar-bottom {
+  height: 7.5vh;
 }
 
 .sd-hud-root {
@@ -228,7 +237,7 @@ body.bmw-driving .sd-interact-pill {
 
 body.sd-cutscene-active .sd-subtitle-bar {
   bottom: calc(8.4vh + 10px);
-  width: min(760px, calc(100vw - 48px));
+  width: min(680px, calc(100vw - 340px));
 }
 
 body.bmw-driving .sd-subtitle-bar {
@@ -450,8 +459,130 @@ body.bmw-driving .sd-subtitle-bar {
   margin-top: 14px;
 }
 
+/* ==================== 5. AAA CINEMA CHAPTER TITLE CARD & DISCREET SKIP BUTTON (v35) ==================== */
+.sd-cinema-title-card {
+  position: fixed;
+  top: 12.5vh;
+  left: 50%;
+  z-index: 175;
+  transform: translateX(-50%) translateY(-10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 28px 13px;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at center, rgba(12, 10, 18, 0.72) 0%, rgba(12, 10, 18, 0.28) 76%, transparent 100%);
+  border-top: 1px solid rgba(245, 199, 107, 0.45);
+  border-bottom: 1px solid rgba(245, 199, 107, 0.45);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.65s ease;
+}
+
+.sd-cinema-title-card.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+.sd-cinema-title-kicker {
+  font-family: var(--font-body, 'Cairo', sans-serif);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f6dc9b;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
+.sd-cinema-title-main {
+  font-family: var(--font-display, 'Amiri', serif);
+  font-size: 1.72rem;
+  font-weight: 700;
+  color: #fff6dc;
+  margin: 0;
+  line-height: 1.3;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.92), 0 0 24px rgba(245, 199, 107, 0.32);
+}
+
+.sd-cutscene-skip-btn {
+  position: fixed;
+  bottom: calc(8.6vh + 10px);
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  z-index: 185;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: var(--font-body, 'Cairo', sans-serif);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fceec8;
+  background: rgba(12, 11, 18, 0.76);
+  border: 1px solid rgba(245, 199, 107, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 0.3s ease, transform 0.3s ease, border-color 0.2s ease, background 0.2s ease, visibility 0.3s ease;
+}
+
+body.sd-cutscene-active .sd-cutscene-skip-btn {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.sd-cutscene-skip-btn:hover {
+  border-color: #ffe7a3;
+  background: rgba(34, 26, 15, 0.9);
+  color: #ffffff;
+}
+
+body.gate-locked .sd-cinema-title-card,
+body.gate-locked .sd-cutscene-skip-btn,
+body.portal-open .sd-cinema-title-card,
+body.portal-open .sd-cutscene-skip-btn,
+body.rotate-locked .sd-cinema-title-card,
+body.rotate-locked .sd-cutscene-skip-btn,
+body.freeroam-mode-active .sd-cinema-title-card,
+body.freeroam-mode-active .sd-cutscene-skip-btn {
+  display: none !important;
+}
+
 /* ==================== MOBILE LANDSCAPE (844x390) ULTRA-CLEAN CONSOLE POLISH ==================== */
 @media (max-height: 540px) and (orientation: landscape) {
+  body.sd-cutscene-active .cinema-letterbox.active .cinema-bar-top,
+  body.sd-cutscene-active .cinema-letterbox.active .cinema-bar-bottom,
+  body.grand-finale-active .cinema-letterbox.active .cinema-bar-top,
+  body.grand-finale-active .cinema-letterbox.active .cinema-bar-bottom {
+    height: 5vh;
+  }
+  .sd-cinema-title-card {
+    top: 8.5vh;
+    padding: 6px 18px 7px;
+    gap: 2px;
+  }
+  .sd-cinema-title-kicker { font-size: 0.64rem; }
+  .sd-cinema-title-main { font-size: 1.15rem; }
+  .sd-cutscene-skip-btn {
+    bottom: calc(6.2vh + 6px);
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    padding: 5px 11px;
+    font-size: 0.68rem;
+  }
+  body.sd-cutscene-active .sd-subtitle-bar {
+    bottom: calc(6.2vh + 6px);
+    width: min(500px, calc(100vw - 240px));
+  }
   .sd-mission-card {
     top: calc(10px + env(safe-area-inset-top, 0px));
     right: calc(12px + env(safe-area-inset-right, 0px));

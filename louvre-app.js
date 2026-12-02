@@ -13,8 +13,8 @@
 
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=24';
-import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=34';
-import { StoryDirector } from './src/story/StoryDirector.js?v=34';
+import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=35';
+import { StoryDirector } from './src/story/StoryDirector.js?v=35';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
@@ -459,6 +459,46 @@ class LouvreAudio {
     try {
       this.ensure();
       [392.0, 493.88, 587.33, 783.99].forEach((f, i) => setTimeout(() => this.tone(f, 1.8, 0.2, 'triangle'), i * 65));
+    } catch { /* ignore */ }
+  }
+  grandHallChord() {
+    if (!this.ambienceEnabled) return;
+    try {
+      this.ensure();
+      [261.63, 329.63, 392.0, 493.88, 587.33, 783.99].forEach((f, i) => {
+        setTimeout(() => this.tone(f, 3.2, 0.14, i % 2 === 0 ? 'sine' : 'triangle'), i * 145);
+      });
+    } catch { /* ignore */ }
+  }
+  uvRevealShimmer() {
+    if (!this.ambienceEnabled) return;
+    try {
+      this.ensure();
+      [880.0, 1174.66, 1318.51, 1760.0].forEach((f, i) => {
+        setTimeout(() => this.tone(f, 2.0, 0.11, 'sine'), i * 85);
+      });
+    } catch { /* ignore */ }
+  }
+  finaleSwell() {
+    if (!this.ambienceEnabled) return;
+    try {
+      this.ensure();
+      if (!this.ctx || !this.gain) return;
+      const now = this.ctx.currentTime;
+      const chord = [130.81, 196.0, 261.63, 329.63, 392.0, 493.88];
+      chord.forEach((f, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = i < 2 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(f, now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(i < 2 ? 0.12 : 0.085, now + 1.8);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 7.2);
+        osc.connect(g);
+        g.connect(this.gain);
+        osc.start(now);
+        osc.stop(now + 7.3);
+      });
     } catch { /* ignore */ }
   }
   tone(freq, dur = 2.2, vol = 0.24, type = 'sine') {
@@ -1958,11 +1998,11 @@ function bootstrap() {
 
     clearFinaleCredits();
     const slides = [
-      { at: 600, kicker: '🎬 العرض الختامي السينمائي لرحلة يمنى — باريس 3D', title: ending.titleAr, sub: ending.subtitleAr },
-      { at: 5000, kicker: '💛 بكل المحبة والفخر في عامكِ التاسع عشر', title: 'عائلتكِ معكِ دائماً في كل خطوة', sub: SITE_CONFIG.familySignOffAr },
-      { at: 9600, kicker: '✈️ رسالة لا تُنسى من سماء باريس واللوفر', title: 'الثانوية ليست آخر الطريق بل هي البداية', sub: 'ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف' },
-      { at: 14200, kicker: '🌌 انظري للسماء فوق متحف اللوفر الآن', title: 'YOMNA • 19 — الفنانة القادمة', sub: 'عروض الدرونز المضيئة تكتب اسمكِ في سماء باريس احتفالاً بكِ' },
-      { at: 18400, kicker: '✦ HEY EDITION • 5 DECEMBER 2026 ✦', title: 'كل عامٍ وأنتِ متألقة وسعيدة يا يمنى', sub: 'التصميم والتطوير بواسطة ENG / Mohamed Tarek' },
+      { at: 350, kicker: '🎬 القبة الملكية • احتفال العام التاسع عشر', title: ending.titleAr, sub: ending.subtitleAr },
+      { at: 3200, kicker: '✨ الصعود عبر القبة الذهبية إلى سماء باريس', title: 'عائلتكِ معكِ دائماً في كل خطوة', sub: SITE_CONFIG.familySignOffAr },
+      { at: 7200, kicker: '✈️ رسالة لا تُنسى من سماء باريس واللوفر', title: 'الثانوية ليست آخر الطريق بل هي البداية', sub: 'ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف' },
+      { at: 10900, kicker: '🌌 انظري للسماء فوق متحف اللوفر الآن', title: 'YOMNA • 19 — الفنانة القادمة', sub: 'عروض الدرونز المضيئة تكتب اسمكِ في سماء باريس احتفالاً بكِ' },
+      { at: 14100, kicker: '✦ HEY EDITION • 5 DECEMBER 2026 ✦', title: 'كل عامٍ وأنتِ متألقة وسعيدة يا يمنى', sub: 'التصميم والتطوير بواسطة ENG / Mohamed Tarek' },
     ];
     slides.forEach((sl) => {
       finaleCreditTimers.push(window.setTimeout(() => {
@@ -3094,6 +3134,10 @@ function bootstrap() {
     setWaypoint: (x, y, z, colorHex) => world.setStoryWaypoint(x, y, z, colorHex),
     clearWaypoint: () => world.clearStoryWaypoint(),
     focusCameraTo: (targetPos, durationSec, fromPos, fromLook, onDone) => world.focusCameraTo(targetPos, durationSec, fromPos, fromLook, onDone),
+    playCinemaSequence: (keyframes, onComplete) => world.playCinemaSequence(keyframes, onComplete),
+    skipCinemaSequence: () => world.skipCinemaSequence(),
+    igniteMuseumDominoSpotlights: (onStep) => world.igniteMuseumDominoSpotlights(onStep),
+    setMuseumAtmosphere: (mode, level) => world.setMuseumAtmosphere(mode, level),
     enterChoiceCamera: () => world.enterStoryChoiceCamera(),
     releaseCamera: () => world.releaseStoryCamera(),
     teleportTo: (x, z, yaw, upperFloor) => world.teleportToCoords(x, z, yaw, upperFloor),
@@ -3113,6 +3157,9 @@ function bootstrap() {
       else if (kind === 'sparkle') audio.sparkleChime();
       else if (kind === 'choiceOpen') audio.choiceOpen();
       else if (kind === 'choiceConfirm') audio.choiceConfirm();
+      else if (kind === 'grandHallChord') audio.grandHallChord();
+      else if (kind === 'uvRevealShimmer') audio.uvRevealShimmer();
+      else if (kind === 'finaleSwell') audio.finaleSwell();
       else if (kind === 'meow') audio.meow();
       else if (kind === 'carHorn') audio.carHorn();
       else if (kind === 'trainHorn') audio.trainHorn();

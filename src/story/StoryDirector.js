@@ -14,10 +14,50 @@ const SAVE_PREFIX = 'yomna_story_fsm_v34_';
 const ENDINGS_KEY = 'yomna_story_endings_v1';
 
 const UV_PAINTINGS = [
-  { id: 'childhood', labelAr: 'لوحة شغف الطفولة (01)', x: -5.0, z: -19.5 },
-  { id: 'passion', labelAr: 'لوحة تطور الشغف (02)', x: -5.0, z: -37.5 },
-  { id: 'thanaweya', labelAr: 'لوحة تالتة ثانوي (03)', x: 5.0, z: -51.5 },
-  { id: 'fine-arts', labelAr: 'لوحة كلية الفنون الجميلة (04)', x: -5.0, z: -61.5 },
+  {
+    id: 'childhood',
+    labelAr: 'لوحة شغف الطفولة (01)',
+    x: -4.8,
+    z: -20.0,
+    wallX: -8.24,
+    closePos: { x: -4.2, y: 3.65, z: -20.0 },
+    pullPos: { x: -1.1, y: 3.95, z: -17.6 },
+    lookPos: { x: -8.24, y: 3.7, z: -20.0 },
+    poeticAr: 'من أول خط بقلمكِ الصغير في الطفولة، كانت الموهبة تناديكِ بهدوء وثقة نحو عالم الفن.',
+  },
+  {
+    id: 'passion',
+    labelAr: 'لوحة تطور الشغف (02)',
+    x: 4.8,
+    z: -34.0,
+    wallX: 8.24,
+    closePos: { x: 4.2, y: 3.65, z: -34.0 },
+    pullPos: { x: 1.1, y: 3.95, z: -31.6 },
+    lookPos: { x: 8.24, y: 3.7, z: -34.0 },
+    poeticAr: 'لم يكن الرسم يوماً مجرد هواية عابرة، بل كان لغتكِ الصادقة التي يراها الجميع في كل لوحة.',
+  },
+  {
+    id: 'thanaweya',
+    labelAr: 'لوحة تالتة ثانوي (03)',
+    x: -4.8,
+    z: -48.0,
+    wallX: -8.24,
+    closePos: { x: -4.2, y: 3.65, z: -48.0 },
+    pullPos: { x: -1.1, y: 3.95, z: -45.6 },
+    lookPos: { x: -8.24, y: 3.7, z: -48.0 },
+    poeticAr: 'تالتة ثانوي محطة عابرة في قصتكِ، أما إرادتكِ وموهبتكِ فهما البوصلة التي لا تخطئ الطريق.',
+  },
+  {
+    id: 'fine-arts',
+    labelAr: 'لوحة كلية الفنون الجميلة (04)',
+    x: 4.8,
+    z: -62.0,
+    wallX: 8.24,
+    closePos: { x: 4.2, y: 3.65, z: -62.0 },
+    pullPos: { x: 1.1, y: 3.95, z: -59.6 },
+    lookPos: { x: 8.24, y: 3.7, z: -62.0 },
+    poeticAr: 'كلية الفنون الجميلة ليست حلماً بعيداً، بل مقعد ينتظر توقيع الفنانة يمنى بإذن الله.',
+  },
 ];
 
 export const DIRECTOR_ENDINGS = {
@@ -146,6 +186,11 @@ export class StoryDirector {
     this.endingCardOpen = false;
     this.lastEndingId = 'artist';
     this.driveSubtitlePlayed = false;
+    this.cinemaToken = 0;
+    this.cinemaTitleTimer = 0;
+    this.pendingPaintingReveal = null;
+    this.hallRevealPlayed = false;
+    this.domeEntrancePlayed = false;
 
     this.loadUnlockedEndings();
     this.buildDom();
@@ -303,7 +348,21 @@ export class StoryDirector {
     eCard.append(this.endBadgeEl, this.endTitleEl, this.endSubEl, this.endQuoteEl, this.endStripEl, eActions);
     this.endingOverlay.appendChild(eCard);
 
-    document.body.append(this.hudRoot, this.pauseOverlay, this.endingOverlay);
+    // 7. v35 AAA Cinema Chapter Title Overlay + Discreet Skip Pill
+    this.cinemaTitleCard = createNode('div', 'sd-cinema-title-card');
+    this.cinemaTitleCard.id = 'sd-cinema-title-card';
+    this.cinemaTitleCard.setAttribute('aria-live', 'polite');
+    this.cinemaTitleKickerEl = createNode('span', 'sd-cinema-title-kicker', '');
+    this.cinemaTitleMainEl = createNode('h2', 'sd-cinema-title-main', '');
+    this.cinemaTitleCard.append(this.cinemaTitleKickerEl, this.cinemaTitleMainEl);
+
+    this.cutsceneSkipBtn = createNode('button', 'sd-cutscene-skip-btn', '⏭ تخطي المشهد • Space');
+    this.cutsceneSkipBtn.id = 'sd-cutscene-skip-btn';
+    this.cutsceneSkipBtn.type = 'button';
+    this.cutsceneSkipBtn.setAttribute('aria-label', 'تخطي المشهد السينمائي الحالي');
+    this.cutsceneSkipBtn.addEventListener('click', () => this.skipActiveCutscene());
+
+    document.body.append(this.hudRoot, this.pauseOverlay, this.endingOverlay, this.cinemaTitleCard, this.cutsceneSkipBtn);
   }
 
   /* ==================== PER-AUTHENTICATED-CODE PERSISTENCE ==================== */
@@ -354,13 +413,78 @@ export class StoryDirector {
     this.choices = {};
     this.scannedPaintings.clear();
     this.pendingModalCompletion = null;
+    this.pendingPaintingReveal = null;
     this.driveSubtitlePlayed = false;
+    this.hallRevealPlayed = false;
+    this.domeEntrancePlayed = false;
     this.introStartedForSession = false;
+    this.cleanupCinemaOverlay();
     this.saveRoleState();
     this.bridge.setUVMode(false);
+    this.bridge.setMuseumAtmosphere('default', 0);
     this.bridge.setTimeOfDay('sunset');
     this.bridge.teleportTo(-1.2, 383.2, 0.06, false);
     if (startImmediately) this.enterCurrentStep();
+  }
+
+  /* ==================== AAA CINEMA SHOT ORCHESTRATOR (ZERO SOFT-LOCKS) ==================== */
+  showCinemaTitle(kickerAr, mainAr, durMs = 3600) {
+    if (!this.cinemaTitleCard) return;
+    clearTimeout(this.cinemaTitleTimer);
+    this.cinemaTitleKickerEl.textContent = kickerAr || '';
+    this.cinemaTitleMainEl.textContent = mainAr || '';
+    this.cinemaTitleCard.classList.add('visible');
+    this.cinemaTitleTimer = window.setTimeout(() => this.hideCinemaTitle(), durMs);
+  }
+
+  hideCinemaTitle() {
+    clearTimeout(this.cinemaTitleTimer);
+    if (this.cinemaTitleCard) this.cinemaTitleCard.classList.remove('visible');
+  }
+
+  cleanupCinemaOverlay() {
+    this.cinemaToken++;
+    this.hideCinemaTitle();
+    document.body.classList.remove('sd-cutscene-active');
+    const lb = document.getElementById('cinema-letterbox');
+    if (lb && !document.body.classList.contains('story-choice-active') && !document.body.classList.contains('grand-finale-active')) {
+      lb.classList.remove('active');
+    }
+  }
+
+  skipActiveCutscene() {
+    if (this.mode !== 'story') return;
+    if (document.body.classList.contains('sd-cutscene-active') || document.body.classList.contains('grand-finale-active')) {
+      this.bridge.skipCinemaSequence();
+    }
+  }
+
+  runCinemaShot({ keyframes, titleKicker = '', titleMain = '', subtitle = '', subtitleDurMs = 5200, onStart = null, onDone = null }) {
+    this.cleanupCinemaOverlay();
+    const myToken = this.cinemaToken;
+    let settled = false;
+
+    this.hideInteractPill();
+    document.body.classList.add('sd-cutscene-active');
+    const lb = document.getElementById('cinema-letterbox');
+    if (lb) lb.classList.add('active');
+
+    if (titleMain) this.showCinemaTitle(titleKicker, titleMain, Math.max(2600, subtitleDurMs - 600));
+    if (subtitle) this.playSubtitle(subtitle, subtitleDurMs);
+    if (typeof onStart === 'function') onStart();
+
+    const finishOnce = (info = {}) => {
+      if (settled || myToken !== this.cinemaToken) return;
+      settled = true;
+      this.hideCinemaTitle();
+      document.body.classList.remove('sd-cutscene-active');
+      if (lb && !document.body.classList.contains('story-choice-active') && !document.body.classList.contains('grand-finale-active')) {
+        lb.classList.remove('active');
+      }
+      if (typeof onDone === 'function') onDone(info);
+    };
+
+    this.bridge.playCinemaSequence(keyframes, finishOnce);
   }
 
   /* ==================== MODE SWITCHING (STORY DEFAULT vs FREE ROAM) ==================== */
@@ -371,9 +495,10 @@ export class StoryDirector {
     document.body.classList.toggle('freeroam-mode-active', !isStory);
     this.bridge.setMode(this.mode);
     if (!isStory) {
+      this.cleanupCinemaOverlay();
       this.bridge.clearWaypoint();
       this.bridge.releaseCamera();
-      document.body.classList.remove('sd-cutscene-active');
+      this.bridge.setMuseumAtmosphere('default', 0);
       this.hideInteractPill();
       this.hideSubtitle();
     } else if (!silent && !this.bridge.isPortalOrGateActive()) {
@@ -504,35 +629,38 @@ export class StoryDirector {
     const visitorAr = role?.nameAr || 'يمنى';
     const isYomna = Boolean(role?.isHonoree);
 
-    document.body.classList.remove('sd-cutscene-active');
-    const letterbox = document.getElementById('cinema-letterbox');
-    if (letterbox && !document.body.classList.contains('story-choice-active') && !document.body.classList.contains('grand-finale-active')) {
-      letterbox.classList.remove('active');
-    }
+    this.cleanupCinemaOverlay();
 
     switch (this.step) {
       case 'ch1_intro': {
         this.setMissionDisplay(1, '🎬 مشهد الافتتاح — باريس ترحب بك في رحلة العام التاسع عشر');
         this.bridge.clearWaypoint();
-        document.body.classList.add('sd-cutscene-active');
-        if (letterbox) letterbox.classList.add('active');
         const introLine = isAnas
           ? 'أهلاً يا يوسف في باريس. النهارده هنعيش مع بعض قصة عيد ميلاد يمنى الـ 19 خطوة بخطوة لحد القبة الملكية في اللوفر.'
           : isYomna
             ? 'أهلاً بكِ في باريس يا يمنى. أنا القطة بوبس، ومفاتيح سيارتكِ الـ BMW تنتظركِ لنبدأ قصة عامكِ التاسع عشر حتى متحف اللوفر.'
             : `أهلاً بك يا ${visitorAr} في قلب باريس. أنا القطة بوبس، ومفاتيح سيارة BMW جاهزة لنبدأ معاً قصة عام يمنى الـ 19 حتى متحف اللوفر.`;
-        this.playSubtitle(introLine, 5400);
-        this.bridge.focusCameraTo(
-          { x: -1.6, y: 1.5, z: 375 },
-          3.4,
-          { x: -24, y: 15.5, z: 344 },
-          { x: -46, y: 18, z: 230 },
-          () => {
-            document.body.classList.remove('sd-cutscene-active');
-            if (letterbox) letterbox.classList.remove('active');
+        this.runCinemaShot({
+          titleKicker: 'الفصل الأول • باريس الذهبية',
+          titleMain: 'مفاتيح رحلة العام التاسع عشر',
+          subtitle: introLine,
+          subtitleDurMs: 5200,
+          keyframes: [
+            {
+              dur: 3.4,
+              fromPos: { x: -24, y: 15.5, z: 344 },
+              toPos: { x: -1.2, y: 1.68, z: 383.2 },
+              fromLook: { x: -46, y: 18, z: 230 },
+              toLook: { x: -1.6, y: 1.5, z: 375 },
+              fromFov: 60,
+              toFov: 52,
+              ease: 'inOutCubic',
+            },
+          ],
+          onDone: () => {
             if (this.step === 'ch1_intro') this.goToStep('ch1_enter_bmw');
-          }
-        );
+          },
+        });
         break;
       }
 
@@ -604,9 +732,58 @@ export class StoryDirector {
       }
 
       case 'ch5_uv': {
-        this.bridge.setUVMode(true);
-        this.updateUvStepTarget();
-        this.playSubtitle('تم تفعيل عدسة الأسرار UV تلقائياً داخل القاعة الكبرى. افحصي اللوحات الأربع المضيئة لكشف الرسائل الخفية خلف كل لوحة.', 6800);
+        if (!this.hallRevealPlayed && this.scannedPaintings.size === 0) {
+          this.hallRevealPlayed = true;
+          this.bridge.setUVMode(false);
+          this.bridge.teleportTo(0, -11.5, 0, false);
+          this.bridge.clearWaypoint();
+          this.setMissionDisplay(5, '🎬 دخول القاعة الكبرى — إضاءة اللوحات الأربع في متحف اللوفر');
+          this.runCinemaShot({
+            titleKicker: 'الفصل الخامس • القاعة الكبرى',
+            titleMain: 'أسرار اللوحات الأربع',
+            subtitle: 'مرحباً بكِ داخل القاعة الكبرى في متحف اللوفر. أضواء اللوحات الأربع تتفتح أمامكِ الآن، ولكل لوحة سرّ ينتظر عدسة UV.',
+            subtitleDurMs: 6200,
+            onStart: () => {
+              this.bridge.playSound('grandHallChord');
+              this.bridge.igniteMuseumDominoSpotlights(() => this.bridge.playSound('chime'));
+            },
+            keyframes: [
+              {
+                dur: 1.6,
+                fromPos: { x: 0, y: 1.48, z: -10.2 },
+                toPos: { x: 0, y: 2.38, z: -13.6 },
+                fromLook: { x: 0, y: 2.5, z: -36 },
+                toLook: { x: 0, y: 3.6, z: -56 },
+                fromFov: 50,
+                toFov: 56,
+                ease: 'inOutCubic',
+                driftAmp: 0.028,
+              },
+              {
+                dur: 2.6,
+                fromPos: { x: 0, y: 2.38, z: -13.6 },
+                toPos: { x: 0, y: 5.45, z: -8.8 },
+                fromLook: { x: 0, y: 3.6, z: -56 },
+                toLook: { x: 0, y: 3.85, z: -68 },
+                fromFov: 56,
+                toFov: 68,
+                ease: 'outQuart',
+                driftAmp: 0.036,
+              },
+            ],
+            onDone: () => {
+              if (this.step !== 'ch5_uv') return;
+              this.bridge.setUVMode(true);
+              this.bridge.setMuseumAtmosphere('awakening', this.scannedPaintings.size);
+              this.updateUvStepTarget();
+            },
+          });
+        } else {
+          this.bridge.setUVMode(true);
+          this.bridge.setMuseumAtmosphere('awakening', this.scannedPaintings.size);
+          this.updateUvStepTarget();
+          this.playSubtitle('تم تفعيل عدسة الأسرار UV داخل القاعة الكبرى. افحصي اللوحات الأربع المضيئة لكشف الرسائل الخفية خلف كل لوحة.', 6200);
+        }
         break;
       }
 
@@ -619,6 +796,7 @@ export class StoryDirector {
       }
 
       case 'ch6_atelier': {
+        this.bridge.setMuseumAtmosphere('awakening', 4);
         this.bridge.setWaypoint(4.8, 0, -27, 0xffd970);
         this.setMissionDisplay(6, '🎯 افتح مرسم جدار اللوفر، أضف لمستكِ أو ختماً وعلّق اللوحة على الجدار');
         this.playSubtitle('حان دور الفنانة يمنى الآن. تقدّمي إلى المرسم المضيء وأضيفي لمسة أو ختماً وعلّقي لوحتكِ على جدار متحف اللوفر.', 6200);
@@ -626,13 +804,15 @@ export class StoryDirector {
       }
 
       case 'ch7_vault': {
+        this.bridge.setMuseumAtmosphere('intimate', 0);
         this.bridge.setWaypoint(-4.6, 0, -75, 0xffd970);
         this.setMissionDisplay(7, '🎯 افتح صندوق رسائل العائلة السحابي في قلب المتحف');
-        this.playSubtitle('انفتحت الأضواء نحو قلب المتحف. اقتربي من صندوق رسائل العائلة السحابي لتقرئي كلمات أهلكِ المحفوظة لكِ.', 6000);
+        this.playSubtitle('هدأت أضواء القاعة في جوٍ دافئ نحو قلب المتحف. اقتربي من صندوق رسائل العائلة السحابي لتقرئي كلمات أهلكِ المحفوظة لكِ.', 6200);
         break;
       }
 
       case 'ch7_jar': {
+        this.bridge.setMuseumAtmosphere('intimate', 0);
         this.bridge.setWaypoint(-3.55, 0, -90.4, 0x9ef0cc);
         this.setMissionDisplay(7, '🎯 اسحبي ورقة دافئة من برطمان الطمأنينة لأيام تالتة ثانوي');
         this.playSubtitle('تقدّمي نحو القبة الملكية واسحبي ورقة من برطمان الطمأنينة الموضوع بجانب التورتة ليبقى معكِ طوال السنة.', 6000);
@@ -640,6 +820,7 @@ export class StoryDirector {
       }
 
       case 'ch7_scroll': {
+        this.bridge.setMuseumAtmosphere('intimate', 0);
         this.bridge.setWaypoint(3.55, 0, -90.4, 0xffd970);
         this.setMissionDisplay(7, '🎯 اقرئي الورقة الذهبية بجانب التورتة (رسالة الألف وسيلة)');
         this.playSubtitle('اقرئي الآن الورقة الذهبية الموضوعة على الجانب الآخر من التورتة قبل القرار الأخير.', 5400);
@@ -654,9 +835,44 @@ export class StoryDirector {
       }
 
       case 'ch8_cake': {
-        this.bridge.setWaypoint(0, 0, -93, 0xffe48c);
-        this.setMissionDisplay(8, '🎯 اقترب من تورتة الـ 19 وأطفئ شمعتي 1 و 9 (بالضغط أو النفخ في المايك)');
-        this.playSubtitle('وصلنا إلى ذروة رحلتنا تحت القبة الملكية. تمنّي أمنية وأطفئي شمعتي 1 و 9 لينطلق الاحتفال السماوي الكبير.', 6400);
+        if (!this.domeEntrancePlayed) {
+          this.domeEntrancePlayed = true;
+          this.bridge.teleportTo(0, -87.4, 0, false);
+          this.bridge.clearWaypoint();
+          this.setMissionDisplay(8, '🎬 القبة الملكية — تورتة العام التاسع عشر تتلألأ أمامكِ');
+          this.runCinemaShot({
+            titleKicker: 'الفصل الثامن • الذروة الملكية',
+            titleMain: 'تورتة العام التاسع عشر تحت القبة',
+            subtitle: 'تحت القبة الذهبية تتلألأ شمعتا 1 و 9 بانتظار أمنيتكِ. اقتربي من التورتة وأطفئي الشمعتين لينطلق احتفال باريس الكبير.',
+            subtitleDurMs: 6200,
+            onStart: () => {
+              this.bridge.playSound('grandHallChord');
+              this.bridge.setMuseumAtmosphere('intimate', 0);
+            },
+            keyframes: [
+              {
+                dur: 2.8,
+                fromPos: { x: 0, y: 1.38, z: -88.8 },
+                toPos: { x: 0, y: 4.85, z: -81.8 },
+                fromLook: { x: 0, y: 3.1, z: -93 },
+                toLook: { x: 0, y: 6.8, z: -93 },
+                fromFov: 52,
+                toFov: 68,
+                ease: 'outQuart',
+                driftAmp: 0.032,
+              },
+            ],
+            onDone: () => {
+              if (this.step !== 'ch8_cake') return;
+              this.bridge.setWaypoint(0, 0, -93, 0xffe48c);
+              this.setMissionDisplay(8, '🎯 اقترب من تورتة الـ 19 وأطفئ شمعتي 1 و 9 (بالضغط أو النفخ في المايك)');
+            },
+          });
+        } else {
+          this.bridge.setWaypoint(0, 0, -93, 0xffe48c);
+          this.setMissionDisplay(8, '🎯 اقترب من تورتة الـ 19 وأطفئ شمعتي 1 و 9 (بالضغط أو النفخ في المايك)');
+          this.playSubtitle('وصلنا إلى ذروة رحلتنا تحت القبة الملكية. تمنّي أمنية وأطفئي شمعتي 1 و 9 لينطلق الاحتفال السماوي الكبير.', 6400);
+        }
         break;
       }
 
@@ -669,6 +885,7 @@ export class StoryDirector {
         this.unlockedEndings.add(endingId);
         this.saveUnlockedEndings();
         this.setMissionDisplay(8, '🎬 العرض الختامي السينمائي لرحلة يمنى');
+        this.bridge.playSound('finaleSwell');
         this.bridge.triggerFinaleShow(endingId);
         break;
       }
@@ -787,6 +1004,7 @@ export class StoryDirector {
   /* ==================== ANTI-STUCK FAILSAFE («⚡ تخطي للمشهد التالي») ==================== */
   skipToNextBeat() {
     if (this.mode !== 'story') return;
+    this.cleanupCinemaOverlay();
     this.bridge.closeAllModals();
     this.bridge.releaseCamera();
     document.body.classList.remove('sd-cutscene-active', 'story-choice-active');
@@ -1008,23 +1226,106 @@ export class StoryDirector {
     if (doneStep === 'ch2_telescope' && this.step === 'ch2_telescope') {
       this.goToStep('ch2_choice1');
     } else if (doneStep === 'ch4_locks' && this.step === 'ch4_locks') {
-      // Dramatic Pyramid Door Reveal Sequence!
+      // Dramatic Pyramid Door Opening -> seamlessly glides into Moment A (Grand Hall Entrance Reveal)
       this.bridge.playSound('sparkle');
-      document.body.classList.add('sd-cutscene-active');
-      const lb = document.getElementById('cinema-letterbox');
-      if (lb) lb.classList.add('active');
-      this.playSubtitle('أضاءت دعوات العائلة الثمانية بوابة الهرم الزجاجي. انفتحت الأبواب الآن للدخول إلى القاعة الكبرى.', 4800);
-      this.bridge.focusCameraTo(
-        { x: 0, y: 2.6, z: 7.0 },
-        2.4,
-        { x: -3.2, y: 3.1, z: 19.5 },
-        { x: 0, y: 2.6, z: 7.0 },
-        () => {
-          document.body.classList.remove('sd-cutscene-active');
-          if (lb) lb.classList.remove('active');
+      this.runCinemaShot({
+        titleKicker: 'الفصل الرابع • بوابة الهرم الزجاجي',
+        titleMain: 'انفتاح أبواب متحف اللوفر',
+        subtitle: 'أضاءت دعوات العائلة الثمانية بوابة الهرم الزجاجي. تنفتح الأبواب الآن لدخول القاعة الكبرى.',
+        subtitleDurMs: 4200,
+        keyframes: [
+          {
+            dur: 2.3,
+            fromPos: { x: -3.2, y: 3.1, z: 19.5 },
+            toPos: { x: 0, y: 2.3, z: 6.2 },
+            fromLook: { x: 0, y: 2.6, z: 7.0 },
+            toLook: { x: 0, y: 2.6, z: -16.0 },
+            fromFov: 52,
+            toFov: 60,
+            ease: 'inOutCubic',
+            driftAmp: 0.025,
+          },
+        ],
+        onDone: () => {
           if (this.step === 'ch4_locks') this.goToStep('ch5_uv');
-        }
-      );
+        },
+      });
+    } else if (doneStep === 'ch5_painting_reveal' && this.step === 'ch5_uv') {
+      const artId = this.pendingPaintingReveal;
+      this.pendingPaintingReveal = null;
+      const art = UV_PAINTINGS.find((p) => p.id === artId);
+      const count = this.scannedPaintings.size;
+      if (!art) {
+        if (count >= UV_PAINTINGS.length) this.goToStep('ch5_choice2');
+        else this.updateUvStepTarget();
+        return;
+      }
+      // Moment B: Emotional Close-Up (46 deg) -> Hold -> Slow 15-20 deg Side-Angle Pull-Back (60 deg) + Progressive Awakening
+      this.runCinemaShot({
+        titleKicker: `كشف السر ${count} من 4 • عدسة UV`,
+        titleMain: art.labelAr,
+        subtitle: art.poeticAr,
+        subtitleDurMs: 5600,
+        onStart: () => {
+          this.bridge.playSound('uvRevealShimmer');
+          this.bridge.setMuseumAtmosphere('awakening', count);
+        },
+        keyframes: [
+          {
+            dur: 1.1,
+            fromPos: art.closePos,
+            toPos: art.closePos,
+            fromLook: art.lookPos,
+            toLook: art.lookPos,
+            fromFov: 46,
+            toFov: 46,
+            ease: 'inOutCubic',
+            driftAmp: 0.024,
+          },
+          {
+            dur: 2.3,
+            fromPos: art.closePos,
+            toPos: art.pullPos,
+            fromLook: art.lookPos,
+            toLook: art.lookPos,
+            fromFov: 46,
+            toFov: 60,
+            ease: 'outQuart',
+            driftAmp: 0.032,
+          },
+        ],
+        onDone: () => {
+          if (this.step !== 'ch5_uv') return;
+          if (count >= UV_PAINTINGS.length) {
+            // 4/4 Complete: Slow Grand Hall Orbital Zoom-Out into Narrative Choice 2
+            this.runCinemaShot({
+              titleKicker: 'اكتملت اللوحات الأربع • صحوة القاعة الكبرى',
+              titleMain: 'حكاية موهبتكِ في أربعة فصول',
+              subtitle: 'أضاءت القاعة الكبرى كاملة بأسرار لوحاتكِ الأربع. حان وقت اختيار الحقيقة التي ستحملينها معكِ إلى مرسم اللوفر.',
+              subtitleDurMs: 4800,
+              onStart: () => { this.bridge.playSound('grandHallChord'); },
+              keyframes: [
+                {
+                  dur: 2.4,
+                  fromPos: { x: 1.8, y: 3.4, z: -56.0 },
+                  toPos: { x: -1.4, y: 5.3, z: -45.5 },
+                  fromLook: { x: 0, y: 3.4, z: -68.0 },
+                  toLook: { x: 0, y: 3.6, z: -76.0 },
+                  fromFov: 54,
+                  toFov: 66,
+                  ease: 'inOutCubic',
+                  driftAmp: 0.03,
+                },
+              ],
+              onDone: () => {
+                if (this.step === 'ch5_uv') this.goToStep('ch5_choice2');
+              },
+            });
+          } else {
+            this.updateUvStepTarget();
+          }
+        },
+      });
     } else if (doneStep === 'ch5_uv_all' && this.step === 'ch5_uv') {
       this.goToStep('ch5_choice2');
     } else if (doneStep === 'ch7_vault' && this.step === 'ch7_vault') {
@@ -1032,7 +1333,44 @@ export class StoryDirector {
     } else if (doneStep === 'ch7_jar' && this.step === 'ch7_jar') {
       this.goToStep('ch7_scroll');
     } else if (doneStep === 'ch7_scroll' && this.step === 'ch7_scroll') {
-      this.goToStep('ch7_choice3');
+      // Moment D: Slow Circular Dome-Gaze Zoom-Out framing the glowing Royal Dome before Final Choice 3
+      this.runCinemaShot({
+        titleKicker: 'الفصل السابع • تحت القبة الملكية',
+        titleMain: 'عهد العام التاسع عشر',
+        subtitle: 'ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف. بين رسائل العائلة وبرطمان الطمأنينة، حان وقت عهدكِ للعام التاسع عشر.',
+        subtitleDurMs: 5600,
+        onStart: () => {
+          this.bridge.playSound('uvRevealShimmer');
+          this.bridge.setMuseumAtmosphere('intimate', 0);
+        },
+        keyframes: [
+          {
+            dur: 1.75,
+            fromPos: { x: 3.0, y: 2.25, z: -88.4 },
+            toPos: { x: 0.7, y: 3.15, z: -84.6 },
+            fromLook: { x: 2.2, y: 2.1, z: -90.4 },
+            toLook: { x: 0, y: 6.2, z: -93.0 },
+            fromFov: 50,
+            toFov: 58,
+            ease: 'inOutCubic',
+            driftAmp: 0.028,
+          },
+          {
+            dur: 1.75,
+            fromPos: { x: 0.7, y: 3.15, z: -84.6 },
+            toPos: { x: -3.2, y: 4.3, z: -83.2 },
+            fromLook: { x: 0, y: 6.2, z: -93.0 },
+            toLook: { x: 0, y: 9.8, z: -93.0 },
+            fromFov: 58,
+            toFov: 66,
+            ease: 'outQuart',
+            driftAmp: 0.032,
+          },
+        ],
+        onDone: () => {
+          if (this.step === 'ch7_scroll') this.goToStep('ch7_choice3');
+        },
+      });
     }
   }
 
@@ -1052,12 +1390,16 @@ export class StoryDirector {
     });
 
     b.on('onGateLocked', () => {
+      this.cleanupCinemaOverlay();
       this.togglePause(false);
       this.closeEndingCard();
       this.hideInteractPill();
       this.hideSubtitle();
       this.bridge.clearWaypoint();
+      this.bridge.setMuseumAtmosphere('default', 0);
       this.introStartedForSession = false;
+      this.hallRevealPlayed = false;
+      this.domeEntrancePlayed = false;
       this.mode = 'story';
       document.body.classList.add('story-mode-active');
       document.body.classList.remove('freeroam-mode-active', 'sd-cutscene-active');
@@ -1096,20 +1438,57 @@ export class StoryDirector {
     b.on('onPaintingViewed', ({ id }) => {
       if (this.mode !== 'story' || this.step !== 'ch5_uv') return;
       if (UV_PAINTINGS.some((item) => item.id === id)) {
+        const wasNew = !this.scannedPaintings.has(id);
         this.scannedPaintings.add(id);
         this.saveRoleState();
-        if (this.scannedPaintings.size >= UV_PAINTINGS.length) {
-          this.pendingModalCompletion = 'ch5_uv_all';
-        } else {
-          this.updateUvStepTarget();
+        if (wasNew || this.scannedPaintings.size >= UV_PAINTINGS.length) {
+          this.pendingPaintingReveal = id;
+          this.pendingModalCompletion = 'ch5_painting_reveal';
         }
       }
     });
 
     b.on('onAtelierHung', () => {
       if (this.mode === 'story' && this.step === 'ch6_atelier') {
-        this.bridge.playSound('sparkle');
-        this.goToStep('ch7_vault');
+        // Moment C: Artist's Masterpiece 3.8s Hero Reveal (Tight 45 deg Close-Up -> Dramatic 66 deg Pull-Back + Illuminated Royal Archway)
+        this.bridge.teleportTo(1.8, -27.0, -Math.PI / 2, false);
+        this.runCinemaShot({
+          titleKicker: 'الفصل السادس • بصمة الفنانة',
+          titleMain: 'لوحة يمنى على جدار اللوفر',
+          subtitle: 'الآن صار للّوفر تحفة جديدة تحمل توقيعكِ الخاص، والممر الملكي ينفتح أمامكِ نحو قلب العائلة.',
+          subtitleDurMs: 5800,
+          onStart: () => {
+            this.bridge.playSound('uvRevealShimmer');
+            this.bridge.setMuseumAtmosphere('atelier', 4);
+          },
+          keyframes: [
+            {
+              dur: 1.2,
+              fromPos: { x: 4.5, y: 3.75, z: -27.0 },
+              toPos: { x: 4.1, y: 3.75, z: -27.0 },
+              fromLook: { x: 8.24, y: 3.75, z: -27.0 },
+              toLook: { x: 8.24, y: 3.75, z: -27.0 },
+              fromFov: 45,
+              toFov: 45,
+              ease: 'inOutCubic',
+              driftAmp: 0.022,
+            },
+            {
+              dur: 2.6,
+              fromPos: { x: 4.1, y: 3.75, z: -27.0 },
+              toPos: { x: -2.8, y: 4.45, z: -22.5 },
+              fromLook: { x: 8.24, y: 3.75, z: -27.0 },
+              toLook: { x: 2.8, y: 3.8, z: -54.0 },
+              fromFov: 45,
+              toFov: 66,
+              ease: 'outQuart',
+              driftAmp: 0.032,
+            },
+          ],
+          onDone: () => {
+            if (this.step === 'ch6_atelier') this.goToStep('ch7_vault');
+          },
+        });
       }
     });
 
@@ -1138,7 +1517,7 @@ export class StoryDirector {
             this.bridge.closeAllModals();
             this.goToStep('ch8_finale');
           }
-        }, 1150);
+        }, 520);
       }
     });
 
@@ -1154,6 +1533,12 @@ export class StoryDirector {
     window.addEventListener('keydown', (e) => {
       if (this.mode !== 'story' || this.bridge.isPortalOrGateActive()) return;
       if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
+
+      if (e.code === 'Space' && (document.body.classList.contains('sd-cutscene-active') || document.body.classList.contains('grand-finale-active'))) {
+        e.preventDefault();
+        this.skipActiveCutscene();
+        return;
+      }
 
       if (e.code === 'KeyE' && this.activeInteract && !this.pauseOpen && !this.endingCardOpen && !this.bridge.isModalOpen()) {
         e.preventDefault();
