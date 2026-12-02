@@ -8,7 +8,7 @@
  * ========================================================================= */
 
 const ASSET_CACHE = 'yomna-assets-v1';
-const SHELL_CACHE = 'yomna-shell-v311';
+const SHELL_CACHE = 'yomna-shell-v312';
 
 const HEAVY_ASSET_RE = /\.(glb|gltf|hdr|wasm|webp|jpe?g|png|mp3|ogg|svg)$/i;
 const SHELL_ASSET_RE = /(\/|\.(html?|js|css|webmanifest))$/i;

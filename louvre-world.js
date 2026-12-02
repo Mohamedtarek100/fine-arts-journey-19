@@ -1485,33 +1485,33 @@ export class LouvreParisWorld3D {
     heroShadow.rotation.x = -Math.PI / 2; heroShadow.position.y = 0.04;
     heroWrapper.add(heroShadow);
 
-    // ---- PHOTOREALISTIC RAISED 3D BEVELED BMW ROUNDELS MOUNTED FLUSH & PROUD ON FRONT NOSE & REAR DECKLID ----
-    const makeBmwEmblem3D = (radius = 0.16) => {
+    // ---- AUTHENTIC FACTORY-OEM PROPORTIONED 3D BMW ROUNDELS FLUSH ON FRONT HOOD, REAR TRUNK & STEERING HUB ----
+    const makeBmwEmblem3D = (radius = 0.064) => {
       const em = new THREE.Group();
-      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.1, radius * 1.17, 0.03, 28), heroChromeMat);
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.07, radius * 1.12, 0.014, 28), heroChromeMat);
       bezel.rotation.x = Math.PI / 2;
       const face = new THREE.Mesh(new THREE.CircleGeometry(radius, 28), bmwRoundelMat);
-      face.position.z = 0.018;
+      face.position.z = 0.0085;
       em.add(bezel, face);
       return em;
     };
-    const frontEmblem = makeBmwEmblem3D(0.165);
+    const frontEmblem = makeBmwEmblem3D(0.064);
     if (frontBadgeAnchor) {
-      frontEmblem.position.set(0, frontBadgeAnchor.y + 0.035, frontBadgeAnchor.z + 0.055);
+      frontEmblem.position.set(0, frontBadgeAnchor.y + 0.012, frontBadgeAnchor.z + 0.018);
     } else {
       frontEmblem.position.set(0, carBox.max.y * 0.56, carBox.max.z - 0.14);
     }
-    frontEmblem.rotation.x = -0.38; // Tilts face slightly UP & FORWARD flush with BMW hood!
+    frontEmblem.rotation.x = -0.38;
 
-    const rearEmblem = makeBmwEmblem3D(0.165);
+    const rearEmblem = makeBmwEmblem3D(0.062);
     if (rearBadgeAnchor) {
-      rearEmblem.position.set(0, rearBadgeAnchor.y + 0.028, rearBadgeAnchor.z - 0.055);
+      rearEmblem.position.set(0, rearBadgeAnchor.y + 0.01, rearBadgeAnchor.z - 0.018);
     } else {
       rearEmblem.position.set(0, carBox.max.y * 0.68, carBox.min.z + 0.05);
     }
-    rearEmblem.rotation.set(-0.28, Math.PI, 0, 'YXZ'); // Points directly REARWARD & slightly UPWARD toward Chase Camera!
+    rearEmblem.rotation.set(-0.26, Math.PI, 0, 'YXZ');
 
-    const hubEmblem = makeBmwEmblem3D(0.055);
+    const hubEmblem = makeBmwEmblem3D(0.032);
     hubEmblem.position.set(-0.42, 0.88, 0.28);
     hubEmblem.rotation.set(-0.32, Math.PI, 0, 'YXZ');
     heroWrapper.add(frontEmblem, rearEmblem, hubEmblem);
