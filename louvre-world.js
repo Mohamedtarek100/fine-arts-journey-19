@@ -664,7 +664,7 @@ export class LouvreParisWorld3D {
       avgFps: Math.round(this.avgFps),
       pixelRatio: Number((this.renderer?.getPixelRatio() || 1).toFixed(2)),
       zone: this.activeZone,
-      shadowSize: this.shadowMapSize,
+      shadowSize: this.renderer?.shadowMap?.enabled ? this.shadowMapSize : 0,
       composerActive: this.qualityMode === 'ultra' && Boolean(this.composer) && !this.isMobile,
       watchdogLevel: this.watchdogLevel,
       qualityMode: this.qualityMode,
@@ -727,6 +727,7 @@ export class LouvreParisWorld3D {
     this.renderer.setPixelRatio(targetDpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = this.qualityMode !== 'eco';
+    if (this.sunLight) this.sunLight.castShadow = this.qualityMode !== 'eco';
     this.renderer.shadowMap.needsUpdate = true;
     if (this.composer) {
       this.composer.setPixelRatio(targetDpr);
