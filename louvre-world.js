@@ -75,7 +75,7 @@ import {
   createSkyBannerTexture,
   createTrainLiveryTexture,
   createCakeScrollTexture,
-} from './louvre-assets.js?v=31';
+} from './louvre-assets.js?v=311';
 
 export const BMW_PAINTS = [
   { id: 'sapphire', labelAr: 'أزرق ياقوتي BMW', hex: 0x0b3b78 },
@@ -495,6 +495,19 @@ export class LouvreParisWorld3D {
     this.baseFov = aspect < 0.85 ? 64 : 52;
     // Match camera.far (435m) so Louvre sky-rockets & Eiffel Tower shine cleanly from Station 1 while zone-culling interior/plaza!
     this.camera = new THREE.PerspectiveCamera(this.baseFov, aspect, 0.3, 435);
+    this.camera.position.copy(this.playerPos);
+    this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
+
+    this.glContextLost = false;
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.glContextLost = true;
+    }, false);
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.glContextLost = false;
+      this.applyQualitySettings();
+      this.updateZoneCulling(true);
+    }, false);
 
     this.assets = new AssetManager(this.renderer, (pct, labelAr) => {
       if (this.callbacks.onLoadProgress) this.callbacks.onLoadProgress(pct, labelAr);
@@ -670,7 +683,11 @@ export class LouvreParisWorld3D {
 
   setOrientationPaused(paused) {
     this.orientationPaused = Boolean(paused);
-    if (!this.orientationPaused) this.renderer.shadowMap.needsUpdate = true;
+    if (!this.orientationPaused) {
+      this.applyQualitySettings();
+      this.updateZoneCulling(true);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
   }
 
   freezeStaticTree(root) {
@@ -767,7 +784,14 @@ export class LouvreParisWorld3D {
   }
 
   setQualityMode(mode) { this.qualityMode = mode; this.applyQualitySettings(); if (this.leafInst) this.leafInst.visible = mode !== 'eco' && this.weatherMode !== 'rain'; }
-  setPortalPaused(paused) { this.portalPaused = Boolean(paused); if (!paused) this.renderer.shadowMap.needsUpdate = true; }
+  setPortalPaused(paused) {
+    this.portalPaused = Boolean(paused);
+    if (!paused) {
+      this.applyQualitySettings();
+      this.updateZoneCulling(true);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
   setZoom(enabled) { this.zoomed = Boolean(enabled); if (this.callbacks.onZoomChange) this.callbacks.onZoomChange(this.zoomed); }
   setCruiseFast(fast) { this.cruiseFast = Boolean(fast); }
 
@@ -808,7 +832,7 @@ export class LouvreParisWorld3D {
     this.sunLight = new THREE.DirectionalLight(0xffc685, 2.55);
     this.sunLight.position.set(-34, 24, 360);
     this.sunLight.target.position.set(0, 0, 378);
-    this.sunLight.castShadow = true;
+    this.sunLight.castShadow = this.qualityMode !== 'eco';
     this.sunLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
     // Tight 45m × 45m shadow box following camera/BMW (massive GPU win + razor-sharp shadows!)
     this.sunLight.shadow.camera.near = 4;
@@ -1393,17 +1417,19 @@ export class LouvreParisWorld3D {
 
     // ---- 1. MERGE HERO DRIVABLE BMW INTO 9 CLEAN DRAW CALLS (KEEPING REAL UV-MAPPED BMW BADGES & PLATES!) ----
     const heroBuckets = { paint: [], glass: [], chrome: [], head: [], tail: [], leather: [], dark: [], badge: [], plate: [] };
-    let frontBadgeAnchor = null, rearBadgeAnchor = null;
+    let frontBadgeAnchor = null, rearBadgeAnchor = null, origBmwBadgeMap = null;
     const meshBox = new THREE.Box3(), meshCtr = new THREE.Vector3();
     baseModel.traverse((o) => {
       if (!o.isMesh || !o.geometry) return;
+      const matObj = Array.isArray(o.material) ? o.material[0] : o.material;
       const n = (Array.isArray(o.material) ? o.material.map((m) => m?.name).join(' ') : o.material?.name) || '';
       if (/screws|break_disk|brake clipers/i.test(n)) return;
       if (/bmw_badge/i.test(n)) {
+        if (!origBmwBadgeMap && matObj && matObj.map) origBmwBadgeMap = matObj.map;
         meshBox.setFromObject(o); meshBox.getCenter(meshCtr);
-        if (Math.abs(meshCtr.x) < 0.38) {
-          if (meshCtr.z > 1.0 && (!frontBadgeAnchor || meshCtr.z > frontBadgeAnchor.z)) frontBadgeAnchor = meshCtr.clone();
-          if (meshCtr.z < -1.0 && (!rearBadgeAnchor || meshCtr.z < rearBadgeAnchor.z)) rearBadgeAnchor = meshCtr.clone();
+        if (Math.abs(meshCtr.x) < 0.45) {
+          if (meshCtr.z > 0.8 && (!frontBadgeAnchor || meshCtr.z > frontBadgeAnchor.z)) frontBadgeAnchor = meshCtr.clone();
+          if (meshCtr.z < -0.8 && (!rearBadgeAnchor || meshCtr.z < rearBadgeAnchor.z)) rearBadgeAnchor = meshCtr.clone();
         }
         heroBuckets.badge.push(normalizeGeomForMerge(o.geometry, o.matrixWorld, true));
         return;
@@ -1421,6 +1447,9 @@ export class LouvreParisWorld3D {
       else if (/koja/i.test(n)) b = 'leather';
       heroBuckets[b].push(normalizeGeomForMerge(o.geometry, o.matrixWorld, false));
     });
+    const glbBadgeMat = origBmwBadgeMap
+      ? new THREE.MeshPhysicalMaterial({ map: origBmwBadgeMap, emissive: 0xffffff, emissiveMap: origBmwBadgeMap, emissiveIntensity: 0.28, roughness: 0.1, metalness: 0.12, clearcoat: 1.0 })
+      : bmwRoundelMat;
 
     const heroWrapper = new THREE.Group();
     heroWrapper.userData.dynamic = true;
@@ -1432,7 +1461,7 @@ export class LouvreParisWorld3D {
       ['tail', heroTailMat, false],
       ['leather', heroLeatherMat, false],
       ['dark', heroDarkMat, false],
-      ['badge', bmwRoundelMat, false],
+      ['badge', glbBadgeMat, false],
       ['plate', heroPlateMat, false],
     ];
     for (const [key, mat, castSh] of bucketDefs) {
@@ -1448,44 +1477,43 @@ export class LouvreParisWorld3D {
       }
     }
 
+    // Compute exact exterior car bounds BEFORE adding ground shadow plane!
+    heroWrapper.updateMatrixWorld(true);
+    const carBox = new THREE.Box3().setFromObject(heroWrapper);
+
     const heroShadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.4), contactShadowMat);
     heroShadow.rotation.x = -Math.PI / 2; heroShadow.position.y = 0.04;
     heroWrapper.add(heroShadow);
 
-    // ---- PHOTOREALISTIC RAISED 3D BEVELED BMW ROUNDELS MOUNTED FLUSH AT EXACT FRONT NOSE & REAR DECKLID ----
-    const makeBmwEmblem3D = (radius = 0.145) => {
+    // ---- PHOTOREALISTIC RAISED 3D BEVELED BMW ROUNDELS MOUNTED FLUSH & PROUD ON FRONT NOSE & REAR DECKLID ----
+    const makeBmwEmblem3D = (radius = 0.16) => {
       const em = new THREE.Group();
-      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.09, radius * 1.16, 0.026, 28), heroChromeMat);
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.1, radius * 1.17, 0.03, 28), heroChromeMat);
       bezel.rotation.x = Math.PI / 2;
       const face = new THREE.Mesh(new THREE.CircleGeometry(radius, 28), bmwRoundelMat);
-      face.position.z = 0.015;
+      face.position.z = 0.018;
       em.add(bezel, face);
       return em;
     };
-    // Compute exact exterior front nose & rear trunk Z/Y from normalized heroWrapper bounds if badge anchor missing!
-    heroWrapper.updateMatrixWorld(true);
-    const carBox = new THREE.Box3().setFromObject(heroWrapper);
-    const frontEmblem = makeBmwEmblem3D(0.15);
+    const frontEmblem = makeBmwEmblem3D(0.165);
     if (frontBadgeAnchor) {
-      frontEmblem.position.set(0, frontBadgeAnchor.y + 0.025, frontBadgeAnchor.z + 0.032);
+      frontEmblem.position.set(0, frontBadgeAnchor.y + 0.035, frontBadgeAnchor.z + 0.055);
     } else {
-      frontEmblem.position.set(0, carBox.max.y * 0.56, carBox.max.z - 0.12);
+      frontEmblem.position.set(0, carBox.max.y * 0.56, carBox.max.z - 0.14);
     }
-    frontEmblem.rotation.x = -0.36;
+    frontEmblem.rotation.x = -0.38; // Tilts face slightly UP & FORWARD flush with BMW hood!
 
-    const rearEmblem = makeBmwEmblem3D(0.15);
+    const rearEmblem = makeBmwEmblem3D(0.165);
     if (rearBadgeAnchor) {
-      rearEmblem.position.set(0, rearBadgeAnchor.y + 0.018, rearBadgeAnchor.z - 0.032);
+      rearEmblem.position.set(0, rearBadgeAnchor.y + 0.028, rearBadgeAnchor.z - 0.055);
     } else {
-      rearEmblem.position.set(0, carBox.max.y * 0.66, carBox.min.z + 0.04);
+      rearEmblem.position.set(0, carBox.max.y * 0.68, carBox.min.z + 0.05);
     }
-    rearEmblem.rotation.y = Math.PI;
-    rearEmblem.rotation.x = 0.22;
+    rearEmblem.rotation.set(-0.28, Math.PI, 0, 'YXZ'); // Points directly REARWARD & slightly UPWARD toward Chase Camera!
 
     const hubEmblem = makeBmwEmblem3D(0.055);
     hubEmblem.position.set(-0.42, 0.88, 0.28);
-    hubEmblem.rotation.y = Math.PI;
-    hubEmblem.rotation.x = 0.32;
+    hubEmblem.rotation.set(-0.32, Math.PI, 0, 'YXZ');
     heroWrapper.add(frontEmblem, rearEmblem, hubEmblem);
 
     [-0.7, 0.7].forEach((hx) => {
@@ -3680,11 +3708,11 @@ export class LouvreParisWorld3D {
       this.playerYaw += (this.targetYaw - this.playerYaw) * damp;
       this.playerPitch += (this.targetPitch - this.playerPitch) * damp;
       this.camera.position.set(this.playerPos.x, this.playerPos.y + Math.sin(this.walkBobPhase) * 0.022, this.playerPos.z);
-      this.camera.rotation.order = 'YXZ'; this.camera.rotation.y = this.playerYaw; this.camera.rotation.x = this.playerPitch;
+      this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
     } else {
       // Calm golden-hour framing of Hero BMW, Haussmann Avenue & Eiffel Tower behind Portal!
       this.camera.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
-      this.camera.rotation.order = 'YXZ'; this.camera.rotation.y = -0.06 + Math.sin(t * 0.22) * 0.025; this.camera.rotation.x = 0.025;
+      this.camera.rotation.set(0.025, -0.06 + Math.sin(t * 0.22) * 0.025, 0, 'YXZ');
     }
 
     for (const d of this.pyramidDoors) {

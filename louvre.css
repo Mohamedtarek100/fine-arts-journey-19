@@ -909,12 +909,13 @@ body.portal-open .cat-guide-card { opacity: 0; pointer-events: none; }
   .joystick-knob { width: 32px; height: 32px; }
   .joystick-hint { display: none; }
 
-  .cat-guide-card { right: calc(12px + var(--sar)); bottom: calc(10px + var(--sab)); max-width: min(315px, 46vw); }
-  .cat-guide-body { padding: 7px 10px; max-height: 162px; overflow-y: auto; }
-  .guide-avatar-img { width: 30px; height: 30px; }
-  .cg-id-text strong { font-size: 0.82rem; }
-  .guide-stop-badge { font-size: 0.58rem; }
-  #cat-guide-text { font-size: 0.68rem; line-height: 1.44; margin-bottom: 5px; }
+  .cat-guide-card { right: calc(12px + var(--sar)); bottom: calc(10px + var(--sab)); max-width: min(325px, 47vw); }
+  .cat-guide-body { padding: 7px 10px; max-height: 192px; overflow-y: auto; scrollbar-width: none; }
+  .cat-guide-body::-webkit-scrollbar { display: none; }
+  .guide-avatar-img { width: 28px; height: 28px; }
+  .cg-id-text strong { font-size: 0.8rem; }
+  .guide-stop-badge { font-size: 0.56rem; }
+  #cat-guide-text { font-size: 0.65rem; line-height: 1.4; margin-bottom: 5px; }
   .guide-funfact { display: none; }
   .cg-btn { padding: 4px 8px; font-size: 0.61rem; }
 
