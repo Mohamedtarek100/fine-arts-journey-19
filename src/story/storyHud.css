@@ -26,15 +26,22 @@ body.story-choice-active .sd-mission-card,
 body.story-choice-active .sd-interact-pill,
 body.story-choice-active .sd-subtitle-bar,
 body.story-choice-active .sd-pause-btn,
+body.story-choice-active .louvre-toast,
+body.story-choice-active .joystick-zone,
 body.grand-finale-active .sd-mission-card,
 body.grand-finale-active .sd-interact-pill,
 body.grand-finale-active .sd-subtitle-bar,
 body.grand-finale-active .sd-pause-btn,
+body.grand-finale-active .louvre-toast,
+body.grand-finale-active .joystick-zone,
 body.sd-cutscene-active .sd-mission-card,
 body.sd-cutscene-active .sd-interact-pill,
-body.sd-cutscene-active .sd-pause-btn {
+body.sd-cutscene-active .sd-pause-btn,
+body.sd-cutscene-active .louvre-toast,
+body.sd-cutscene-active .joystick-zone {
   opacity: 0 !important;
   pointer-events: none !important;
+  visibility: hidden !important;
 }
 
 /* v35 Refined 7.5vh Cinema Letterbox Bars */
@@ -212,7 +219,7 @@ body.bmw-driving .sd-interact-pill {
   left: 50%;
   bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%) translateY(16px);
-  width: min(680px, calc(100vw - 220px));
+  width: min(620px, calc(100vw - 310px));
   display: flex;
   align-items: center;
   gap: 12px;

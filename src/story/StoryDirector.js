@@ -341,8 +341,9 @@ export class StoryDirector {
     });
     const replayStoryBtn = mkBtn('sd-end-replay-btn', 'subtle', '🔄 إعادة القصة لاكتشاف نهاية أخرى', () => {
       this.closeEndingCard();
-      this.setMode('story');
-      this.resetCampaign(true);
+      this.resetCampaign(false);
+      this.setMode('story', true);
+      this.enterCurrentStep();
     });
     eActions.append(certBtn, unlockFreeBtn, replayStoryBtn);
     eCard.append(this.endBadgeEl, this.endTitleEl, this.endSubEl, this.endQuoteEl, this.endStripEl, eActions);
@@ -409,6 +410,7 @@ export class StoryDirector {
   }
 
   resetCampaign(startImmediately = false) {
+    this.closeEndingCard();
     this.step = 'ch1_intro';
     this.choices = {};
     this.scannedPaintings.clear();
@@ -1368,6 +1370,7 @@ export class StoryDirector {
           },
         ],
         onDone: () => {
+          this.hideSubtitle();
           if (this.step === 'ch7_scroll') this.goToStep('ch7_choice3');
         },
       });
@@ -1476,9 +1479,9 @@ export class StoryDirector {
             {
               dur: 2.6,
               fromPos: { x: 4.1, y: 3.75, z: -27.0 },
-              toPos: { x: -2.8, y: 4.45, z: -22.5 },
+              toPos: { x: -2.4, y: 4.35, z: -20.5 },
               fromLook: { x: 8.24, y: 3.75, z: -27.0 },
-              toLook: { x: 2.8, y: 3.8, z: -54.0 },
+              toLook: { x: 4.8, y: 3.75, z: -31.5 },
               fromFov: 45,
               toFov: 66,
               ease: 'outQuart',
