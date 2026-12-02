@@ -13,7 +13,7 @@
 
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=24';
-import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=32';
+import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=321';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
@@ -1872,9 +1872,9 @@ function bootstrap() {
       tctx.stroke();
 
       tctx.fillStyle = '#ffeab0';
-      tctx.font = '700 13px Cinzel, serif';
+      tctx.font = '700 11px Cinzel, serif';
       tctx.textAlign = 'center';
-      tctx.fillText('STAR YOMNA  •  CONSTELLATION XIX', cx, H - 30);
+      tctx.fillText('STAR YOMNA  •  CONSTELLATION XIX', cx, H - 56);
 
       telescopeRaf = requestAnimationFrame(drawFrame);
     };

@@ -2521,13 +2521,13 @@ export class LouvreParisWorld3D {
     this.waterfallTex = createFlowingWaterfallTexture();
     const waterfallMat = new THREE.MeshPhysicalMaterial({
       map: this.waterfallTex,
-      color: 0xd8f4ff,
-      emissive: 0x265b78,
-      emissiveIntensity: 0.22,
-      roughness: 0.06,
-      metalness: 0.14,
+      color: 0xbef0ff,
+      emissive: 0x3289b5,
+      emissiveIntensity: 0.48,
+      roughness: 0.05,
+      metalness: 0.12,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.92,
       clearcoat: 1.0,
       side: THREE.DoubleSide,
     });
@@ -2541,22 +2541,22 @@ export class LouvreParisWorld3D {
       const water = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 11.4), this.mats.waterPool); water.rotation.x = -Math.PI / 2; water.position.y = 0.43;
       pool.add(basin, rim, water);
 
-      // 3-Tier Architectural Stone Cascade Wall on Outer Edge Pouring Living Water Inward Into Basin!
+      // Majestic 3-Tier Parisian Stone Cascade Wall (4.6m tall!) Pouring Living Luminous Water Inward Into Basin!
       const wallX = sign * 2.25;
-      const backPillar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3.8, 8.6), this.mats.limestone);
-      backPillar.position.set(wallX, 1.9, 0);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.24, 9.0), this.mats.limestoneTrim);
-      cap.position.set(wallX, 3.9, 0);
-      const tier2 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 8.2), this.mats.marble);
-      tier2.position.set(wallX - sign * 0.55, 2.35, 0);
-      const tier1 = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.24, 7.8), this.mats.marble);
-      tier1.position.set(wallX - sign * 1.05, 1.28, 0);
+      const backPillar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 4.5, 9.2), this.mats.limestone);
+      backPillar.position.set(wallX, 2.25, 0);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.24, 9.6), this.mats.limestoneTrim);
+      cap.position.set(wallX, 4.6, 0);
+      const tier2 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 8.6), this.mats.marble);
+      tier2.position.set(wallX - sign * 0.55, 2.95, 0);
+      const tier1 = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.24, 8.2), this.mats.marble);
+      tier1.position.set(wallX - sign * 1.05, 1.65, 0);
       pool.add(backPillar, cap, tier2, tier1);
 
       // 3 Bronze Decorative Cascade Spouts per Waterfall
-      [-2.4, 0, 2.4].forEach((sz) => {
-        const spout = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.42), bronzeSpoutMat);
-        spout.position.set(wallX - sign * 0.72, 3.38, sz);
+      [-2.8, 0, 2.8].forEach((sz) => {
+        const spout = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.26, 0.44), bronzeSpoutMat);
+        spout.position.set(wallX - sign * 0.72, 4.05, sz);
         pool.add(spout);
       });
 
@@ -2569,9 +2569,15 @@ export class LouvreParisWorld3D {
         sh.userData.dynamic = true;
         pool.add(sh);
       };
-      makeSheet(7.4, 1.15, wallX - sign * 0.85, 2.9, sign * 0.14);
-      makeSheet(7.6, 1.18, wallX - sign * 1.48, 1.82, sign * 0.16);
-      makeSheet(7.4, 0.96, wallX - sign * 2.02, 0.86, sign * 0.15);
+      makeSheet(8.2, 1.38, wallX - sign * 0.85, 3.56, sign * 0.14);
+      makeSheet(8.2, 1.42, wallX - sign * 1.48, 2.28, sign * 0.16);
+      makeSheet(8.0, 1.26, wallX - sign * 2.02, 1.04, sign * 0.15);
+
+      // Underwater Aqua Glow Strip along the waterfall splash basin for nighttime brilliance!
+      const aquaGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x76dcff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }));
+      aquaGlow.scale.set(5.2, 3.6, 1);
+      aquaGlow.position.set(wallX - sign * 1.75, 1.4, 0);
+      pool.add(aquaGlow);
 
       // Luminous Splash Foam Bar at the Bottom Impact Line + Expanding Concentric Water Ripples
       const foamLine = new THREE.Mesh(
@@ -4033,15 +4039,25 @@ export class LouvreParisWorld3D {
       // Dramatic PC-game cinematic camera zoom-out & gentle 3D orbit around the visitor, guide & landmark!
       this.storyChoiceCam.orbitAngle += dt * 0.14;
       const a = this.storyChoiceCam.anchor;
+      const inPlaza = a.z >= -4 && a.z <= 28;
       const inHall = a.z < -6 && a.z > -81;
-      const dist = a.z < -6 ? 4.4 : 7.8;
-      const elev = a.z < -6 ? 2.75 : 4.4;
-      let desiredX = a.x + Math.sin(this.storyChoiceCam.orbitAngle) * dist;
-      if (inHall) desiredX = Math.max(-6.4, Math.min(6.4, desiredX));
-      const desiredZ = a.z + Math.cos(this.storyChoiceCam.orbitAngle) * dist;
-      this.camera.position.lerp(_TMP_V1.set(desiredX, a.y + elev - 1.68, desiredZ), 1 - Math.exp(-3.4 * dt));
-      this._tmpLook.set(a.x, a.y + (a.z < -6 ? 0.2 : 0.9), a.z - (a.z < -6 ? 4.0 : 8.5));
-      this.camera.lookAt(this._tmpLook);
+      if (inPlaza) {
+        // Elevated symmetrical Cour Napoléon vista framing BOTH 3-tier glowing waterfalls + Louvre Glass Pyramid above the choice cards!
+        const cx = Math.sin(this.storyChoiceCam.orbitAngle) * 3.6;
+        const cz = 22.8 + Math.cos(this.storyChoiceCam.orbitAngle) * 1.4;
+        this.camera.position.lerp(_TMP_V1.set(cx, 5.4, cz), 1 - Math.exp(-3.4 * dt));
+        this._tmpLook.set(0, 1.4, 7.2);
+        this.camera.lookAt(this._tmpLook);
+      } else {
+        const dist = a.z < -6 ? 4.4 : 7.8;
+        const elev = a.z < -6 ? 2.75 : 4.4;
+        let desiredX = a.x + Math.sin(this.storyChoiceCam.orbitAngle) * dist;
+        if (inHall) desiredX = Math.max(-6.4, Math.min(6.4, desiredX));
+        const desiredZ = a.z + Math.cos(this.storyChoiceCam.orbitAngle) * dist;
+        this.camera.position.lerp(_TMP_V1.set(desiredX, a.y + elev - 1.68, desiredZ), 1 - Math.exp(-3.4 * dt));
+        this._tmpLook.set(a.x, a.y + (a.z < -6 ? 0.2 : 0.9), a.z - (a.z < -6 ? 4.0 : 8.5));
+        this.camera.lookAt(this._tmpLook);
+      }
     } else if (this.ridingTrain && !this.portalPaused) {
       // Camera & position already driven by Paris Express Train above!
     } else if (this.drivingBmw && this.bmwRoot && !this.portalPaused) {
