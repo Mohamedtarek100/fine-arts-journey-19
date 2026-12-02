@@ -13,11 +13,12 @@
 
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=24';
-import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=312';
+import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=32';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
 const SESSION_GATE_KEY = 'yomna_al_rehla_session_v1';
+const STORY_ENDINGS_KEY = 'yomna_story_endings_v1';
 const GATE_SALT = 'HEY::AL-REHLA::PARIS-LOUVRE::2026::V29';
 
 // Salted SHA-256 + deterministic fallback digests (ZERO plain-text PINs stored in source!)
@@ -99,6 +100,133 @@ const PHOTO_FILTERS = [
   { label: '🎬 فلتر: نوار سينمائي', css: 'grayscale(0.92) contrast(1.25)' },
 ];
 
+/* ==================== PC-STYLE INTERACTIVE STORY DATA (4 CHAPTERS → 3 BRANCHING ENDINGS) ==================== */
+const STORY_CHAPTERS = [
+  {
+    id: 'ch1-champs',
+    wpIdx: 0,
+    badgeAr: '📖 الفصل 1 من 4 • قرار يشكّل النهاية (الشانزليزيه)',
+    promptAr: 'أهلاً بكِ في بداية عامكِ الـ 19 بقلب باريس.. بأي روح ستبدئين رحلتكِ',
+    subAr: 'الكاميرا تتسع الآن لترى الشانزليزيه وقوس النصر من حولكِ، وقراركِ الأول يحدد ملامح النهاية السينمائية.',
+    choices: [
+      { id: 'c1-art', path: 'artist', icon: '🎨', titleAr: 'بعيون الفنانة الحالمة', descAr: 'سأجمع من كل لون ومبنى في باريس إلهاماً جديداً للوحاتي القادمة.', tagAr: '✦ مسار الفنانة الأسطورية' },
+      { id: 'c1-conq', path: 'conqueror', icon: '🚀', titleAr: 'بعزيمة البطلة الواثقة', descAr: 'تالتة ثانوي مجرد بداية صغيرة، ولديّ ألف طريق للوصول إلى القمة.', tagAr: '✦ مسار ألف وسيلة للقمة' },
+      { id: 'c1-fam', path: 'family', icon: '💛', titleAr: 'بدفء العائلة وصحبتها', descAr: 'أجمل ما في أي خطوة هو وجود بابا وماما وإخوتي سنداً لقلبي دائماً.', tagAr: '✦ مسار دفء العائلة الأبدي' },
+    ],
+  },
+  {
+    id: 'ch2-waterfalls',
+    wpIdx: 4,
+    badgeAr: '📖 الفصل 2 من 4 • قرار يشكّل النهاية (شلالات ساحة اللوفر)',
+    promptAr: 'أمام شلالات اللوفر المتدفقة والهرم الزجاجي.. أي أمنية تهمسين بها للماء',
+    subAr: 'صوت المياه الجارية يملأ ساحة نابليون، وأقفال العائلة الثمانية تلمع بجانبكِ في انتظار اختياركِ.',
+    choices: [
+      { id: 'c2-art', path: 'artist', icon: '✨', titleAr: 'وعد المعرض الفني القادم', descAr: 'أتمنى أن أرى لوحاتي يوماً ما معلّقة في أجمل المعارض ويفتخر بها الجميع.', tagAr: '✦ مسار الفنانة الأسطورية' },
+      { id: 'c2-conq', path: 'conqueror', icon: '🧭', titleAr: 'وعد الثبات والهدوء الداخلي', descAr: 'لن أسمح لقلق أي امتحان أن يسرق شغفي أو يطفئ حماسي لهدفي.', tagAr: '✦ مسار ألف وسيلة للقمة' },
+      { id: 'c2-fam', path: 'family', icon: '🔐', titleAr: 'قفل امتنان لا ينطفئ للعائلة', descAr: 'أحفظ دعوات أهلي في قلبي وأمضي في عامي الجديد وأنا مطمئنة بمحبتهم.', tagAr: '✦ مسار دفء العائلة الأبدي' },
+    ],
+  },
+  {
+    id: 'ch3-gallery',
+    wpIdx: 8,
+    badgeAr: '📖 الفصل 3 من 4 • قرار يشكّل النهاية (قاعة اللوفر الكبرى)',
+    promptAr: 'بين لوحة تالتة ثانوي ولوحة كلية الفنون الجميلة.. ما الحقيقة التي تحملينها معكِ',
+    subAr: 'وسط أعمدة اللوفر الذهبية، تقفين أمام أهم رسالتين في هذه السنة الفارقة.',
+    choices: [
+      { id: 'c3-art', path: 'artist', icon: '🖼️', titleAr: 'موهبتي هي هويتي الحقيقية', descAr: 'الفن ليس مجرد هواية، بل هو الصوت الأصدق الذي يعبّر عن روحي.', tagAr: '✦ مسار الفنانة الأسطورية' },
+      { id: 'c3-conq', path: 'conqueror', icon: '📜', titleAr: 'ثانوية عامة وسيلة من ضمن 1000 وسيلة', descAr: 'قيمتي أكبر من أي اختبار واحد، والنجاح له ألف باب مفتوح للمثابرين.', tagAr: '✦ مسار ألف وسيلة للقمة' },
+      { id: 'c3-fam', path: 'family', icon: '🕊️', titleAr: 'طمأنينتي تبدأ بمن يحبونني', descAr: 'كلما مرّ يوم ثقيل سأعود لرسائل أهلي وبرطمان الطمأنينة لأستعيد قوتي.', tagAr: '✦ مسار دفء العائلة الأبدي' },
+    ],
+  },
+  {
+    id: 'ch4-rotunda',
+    wpIdx: 11,
+    badgeAr: '📖 الفصل 4 من 4 • القرار الحاسم للنهاية (القبة الملكية وتورتة الـ 19)',
+    promptAr: 'تحت القبة الملكية وأمام تورتة الـ 19.. بأي عهد تختمين قصتكِ لتنطلق النهاية',
+    subAr: 'اختياركِ الأخير الآن سيطلق العرض الختامي السينمائي وتشكيل الدرونز المضيئة في سماء باريس.',
+    choices: [
+      { id: 'c4-art', path: 'artist', icon: '👑', titleAr: 'عهد انطلاقة الفنانة يمنى', descAr: 'أختار أن يكون عامي الـ 19 بداية إبداع لا حدود له حتى كلية الفنون الجميلة.', tagAr: '✦ يفتح نهاية الفنانة الأسطورية' },
+      { id: 'c4-conq', path: 'conqueror', icon: '🌟', titleAr: 'عهد البطلة الواثقة بقدرتها', descAr: 'أختار أن أعبر هذه السنة بسلام وثقة وأصنع قصتي على طريقتي الخاصة.', tagAr: '✦ يفتح نهاية البطلة الواثقة' },
+      { id: 'c4-fam', path: 'family', icon: '❤️', titleAr: 'عهد اللمة والمحبة الأبدية', descAr: 'أختار أن تبقى فرحة عائلتي وضحكتنا معاً هي الكنز الأكبر في كل أعوامي.', tagAr: '✦ يفتح نهاية دفء العائلة الأبدي' },
+    ],
+  },
+];
+
+const STORY_ENDINGS = {
+  artist: {
+    id: 'artist',
+    shortAr: '🎨 الفنانة الأسطورية',
+    badgeAr: '🏆 النهاية الأولى • مسار الإبداع والفنون الجميلة',
+    titleAr: 'نهاية الفنانة الأسطورية — وسام أتيليه اللوفر',
+    subtitleAr: 'اختارت يمنى أن ترى العالم بعين الفن والجمال، فأضاءت الدرونز سماء باريس بلوحة الألوان واسمها المتلألئ.',
+    epilogueAr: '«الفنانة الحقيقية لا تنتظر إذناً من أي اختبار لتبدع. عامكِ الـ 19 يا يمنى هو اللوحة الأجمل، وكلية الفنون الجميلة تنتظر بصمتكِ الذهبية.»',
+    palette: ['#2e1f14', '#181124', '#0b0812'],
+    accent: '#f5c76b',
+  },
+  conqueror: {
+    id: 'conqueror',
+    shortAr: '🚀 البطلة الواثقة',
+    badgeAr: '🏆 النهاية الثانية • مسار ألف وسيلة للقمة',
+    titleAr: 'نهاية البطلة الواثقة — ألف وسيلة لتحقيق الهدف',
+    subtitleAr: 'اختارت يمنى الثبات والهدوء فوق كل ضغط، فانطلقت الصواريخ وتشكّل رقم 19 الذهبي فوق اللوفر تحية لقوتها.',
+    epilogueAr: '«ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف. أنتِ أقوى من أي قلق، وبإصراركِ الهادئ ستصلين إلى كل ما تحلمين به.»',
+    palette: ['#102521', '#0e1828', '#070b14'],
+    accent: '#8ee8c2',
+  },
+  family: {
+    id: 'family',
+    shortAr: '💛 دفء العائلة الأبدي',
+    badgeAr: '🏆 النهاية الثالثة • مسار المحبة والامتنان',
+    titleAr: 'نهاية دفء العائلة الأبدي — قلب واحد في سماء باريس',
+    subtitleAr: 'اختارت يمنى أن تحمل محبة أهلها في كل خطوة، فحلّقت الفوانيس المضاعفة وتشكّل قلب مضيء من الدرونز فوق اللوفر.',
+    epilogueAr: '«مهما كبرتِ وعلت أحلامكِ، سيظل بيتكِ وعائلتكِ هم المرسى الأدفأ دائماً. كل عامٍ وأنتِ فرحة عصام وهبة ويوسف وإسلام وسلوى ومحمد وندى.»',
+    palette: ['#2c131d', '#190e1c', '#0b0710'],
+    accent: '#ffadbf',
+  },
+};
+
+const COMFORT_JAR_NOTES = {
+  stress: [
+    'خدي نفس عميق بهدوء.. ربنا شايف تعبكِ ومجهودكِ ومش هيضيع منكِ ولا دقيقة صدقيني.',
+    'الضغط اللي بتحسيه دلوقتي معناه إنكِ إنسانة مسؤولة ومهتمة، بس افتكري إن صحتكِ وهدوءكِ أهم من أي ورقة امتحان.',
+    'ثانوية عامة ما هي إلا محطة واحدة من ضمن 1000 طريق للنجاح. متخليش القلق ينسّيكِ قد إيه أنتِ شاطرة ومميزة.',
+    'مش مطلوب منكِ الكمال كل يوم، مطلوب بس تعملي اللي تقدري عليه بحب وتسيبي الباقي على ربنا.',
+    'كل اللي حوليكِ بيحبوكِ لذاتكِ يا يمنى قبل أي نتيجة أو مجموع. اطمئني وابتسمي.',
+  ],
+  tired: [
+    'لو تعبتي دلوقتي اقفلي الكتاب 15 دقيقة، اشربي حاجة دافية وريّحي عينيكِ.. الاستراحة جزء من الشطارة.',
+    'حتى أعظم فنانين اللوفر كانوا بياخدوا راحة عشان يشوفوا اللوحة بوضوح أكبر. ارتاحي شوية وارجعي أقوى.',
+    'تعب النهارده بيتحول بكرة لقصة فخر هتحكيها وأنتِ بتضحكي في كلية الفنون الجميلة إن شاء الله.',
+    'خطوة صغيرة النهارده أفضل ألف مرة من التوقف أو جلد الذات. أنتِ ماشية صح جداً.',
+    'عائلتكِ كلها فخورة بيكي في لحظات التعب قبل لحظات الإنجاز.. ربنا يقوّيكِ ويهوّن عليكِ كل صعب.',
+  ],
+  exam: [
+    'سمّي الله وابدئي بأسهل سؤال.. ثقتكِ في نفسكِ نص الإجابة، ومخكِ فاكر أكتر بكتير مما تتخيلي.',
+    'أي سؤال يقف قدامكِ سيبيه دقيقة وارجعيله بهدوء، الفكرة بتظهر دايماً لما القلب يهدى.',
+    'أنتِ عملتي اللي عليكِ وذاكرتي، ادخلي الامتحان بقلب مطمئن وكأنكِ بتحكي قصة فاهماها كويس.',
+    'افتكري دايماً: الثانوية ليست آخر الطريق بل هي البداية. ادخلي بابتسامة واثقة.',
+    'دعوات بابا وماما وإخوتكِ كلها معاكي جوه اللجنة.. ربنا يفتح عليكِ فتوح العارفين.',
+  ],
+  joy: [
+    'كل عامٍ وأنتِ أجمل فنانة في الدنيا يا يمنى. عامكِ الـ 19 مكتوب فيه فرحة كبيرة مستنياكي.',
+    'موهبتكِ في الرسم ونظرتكِ للتفاصيل هبة جميلة جداً، حافظي عليها لأنها هتخلي مستقبلكِ مبهج ومختلف.',
+    'تخيّلي نفسكِ السنة الجاية ماسكة أدوات الرسم في كلية الفنون الجميلة وبتفتكري الأيام دي بابتسامة.',
+    'أنتِ نور البيت وبهجته، ووجودكِ في حياة كل واحد فينا نعمة بنشكر ربنا عليها كل يوم.',
+    'افرحي بنفسكِ اليوم واحتفلي بكل خطوة وصلتيلها لحد دلوقتي.. اللي جاي أجمل بكتير.',
+  ],
+};
+
+const FAMILY_LOVE_LOCKS = [
+  { id: 'essam', nameAr: 'عصام', roleAr: 'والد يمنى', prayerAr: '«يا بنتي الغالية، ربنا يحفظكِ ويرزقكِ أعلى المراتب ويقرّ عيني بنجاحكِ وفرحتكِ في عامكِ الـ 19 وطول العمر.»' },
+  { id: 'heba', nameAr: 'هبة', roleAr: 'والدة يمنى', prayerAr: '«دعوة أمكِ لكِ في كل صلاة: ربنا يجبر خاطركِ ويبارك في صحتكِ ويحقق لكِ حلم كلية الفنون الجميلة بأجمل مما تتمنين.»' },
+  { id: 'yomna', nameAr: 'يمنى', roleAr: 'وعد يمنى لنفسها', prayerAr: '«أعد نفسي في عامي التاسع عشر أن أؤمن بموهبتي، وأتعامل مع أيامي بهدوء وفرح، وألا أستسلم أبداً.»' },
+  { id: 'youssef', nameAr: 'يوسف', roleAr: 'أخو يمنى', prayerAr: '«أحلى أخت في الدنيا، واثق إنكِ هتشرّفينا وتكسّري الدنيا في الرسم والجامعة، وأنا دايماً في ضهركِ.»' },
+  { id: 'islam', nameAr: 'إسلام', roleAr: 'أخو يمنى', prayerAr: '«ربنا يفتح لكِ كل أبواب الخير يا يمنى، وخليكي دايماً واثقة إن التعب ده كله آخرته فرحة كبيرة تليق بيكي.»' },
+  { id: 'salwa', nameAr: 'سلوى', roleAr: 'من العائلة', prayerAr: '«كل سنة وأنتِ طيبة وناجحة ومتألقة يا أجمل فنانة، ربنا يسعد قلبكِ وينوّر طريقكِ دايماً.»' },
+  { id: 'mohamed', nameAr: 'محمد طارق', roleAr: 'مصمم الرحلة', prayerAr: '«صنعتُ لكِ باريس واللوفر هنا لتتذكّري دائماً أن الثانوية ليست آخر الطريق بل هي البداية، وأن لكِ 1000 وسيلة للقمة.»' },
+  { id: 'nada', nameAr: 'ندى', roleAr: 'من العائلة', prayerAr: '«بحبكِ جداً يا يمنى ومؤمنة بيكي وبموهبتكِ الرائعة.. عامكِ الـ 19 هيكون أحلى وأجمل بداية إن شاء الله.»' },
+];
+
 function el(tag, className, text) {
   const n = document.createElement(tag);
   if (className) n.className = className;
@@ -167,6 +295,11 @@ function decodeGiftToken(token) {
 class LouvreAudio {
   constructor() {
     this.ctx = null; this.gain = null; this.playing = false; this.timer = null; this.step = 0; this.voiceEnabled = false;
+    this.ambienceEnabled = true;
+    this.spatialReady = false;
+    this.waterfallGain = null;
+    this.bmwOsc = null;
+    this.bmwGain = null;
     this.notes = [261.63, 329.63, 392.0, 493.88, 587.33, 493.88, 392.0, 329.63];
   }
   ensure() {
@@ -175,6 +308,86 @@ class LouvreAudio {
       this.ctx = new Ctx(); this.gain = this.ctx.createGain(); this.gain.gain.value = 0.085; this.gain.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (!this.spatialReady) this.initSpatialNodes();
+  }
+  initSpatialNodes() {
+    if (!this.ctx || !this.gain || this.spatialReady) return;
+    try {
+      this.spatialReady = true;
+      // 1. Procedural Soft Rushing Waterfall Ambience (looped filtered pink-like noise, zero external audio download!)
+      const len = Math.floor(this.ctx.sampleRate * 2.0);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.95 * b2 + w * 0.048;
+        data[i] = (b0 + b1 + b2 + w * 0.02) * 0.55;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 640; bp.Q.value = 0.55;
+      this.waterfallGain = this.ctx.createGain();
+      this.waterfallGain.gain.value = 0.0001;
+      src.connect(bp); bp.connect(this.waterfallGain); this.waterfallGain.connect(this.gain);
+      src.start();
+
+      // 2. Responsive Warm BMW Sport Engine Purr (lowpass-filtered sawtooth scaling smoothly with km/h!)
+      this.bmwOsc = this.ctx.createOscillator();
+      this.bmwOsc.type = 'sawtooth';
+      this.bmwOsc.frequency.value = 56;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 185; lp.Q.value = 1.4;
+      this.bmwGain = this.ctx.createGain();
+      this.bmwGain.gain.value = 0.0001;
+      this.bmwOsc.connect(lp); lp.connect(this.bmwGain); this.bmwGain.connect(this.gain);
+      this.bmwOsc.start();
+    } catch { this.spatialReady = false; }
+  }
+  setSpatialAudio(waterfallDist, drivingBmw, bmwKmh, isPaused = false) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.spatialReady) return;
+    const now = this.ctx.currentTime;
+    const muted = !this.ambienceEnabled || isPaused;
+    if (this.waterfallGain) {
+      const prox = muted ? 0 : Math.max(0, 1 - waterfallDist / 34);
+      const targetW = Math.max(0.0001, prox * prox * 0.32);
+      this.waterfallGain.gain.setTargetAtTime(targetW, now, 0.25);
+    }
+    if (this.bmwGain && this.bmwOsc) {
+      if (muted || !drivingBmw) {
+        this.bmwGain.gain.setTargetAtTime(0.0001, now, 0.16);
+      } else {
+        const spdNorm = Math.min(1, bmwKmh / 145);
+        this.bmwOsc.frequency.setTargetAtTime(56 + spdNorm * 88, now, 0.12);
+        this.bmwGain.gain.setTargetAtTime(0.08 + spdNorm * 0.12, now, 0.14);
+      }
+    }
+  }
+  toggleAmbience() {
+    this.ambienceEnabled = !this.ambienceEnabled;
+    if (this.ambienceEnabled) {
+      try { this.ensure(); } catch { /* ignore */ }
+    } else if (this.ctx && this.spatialReady) {
+      const now = this.ctx.currentTime;
+      if (this.waterfallGain) this.waterfallGain.gain.setTargetAtTime(0.0001, now, 0.1);
+      if (this.bmwGain) this.bmwGain.gain.setTargetAtTime(0.0001, now, 0.1);
+    }
+    return this.ambienceEnabled;
+  }
+  choiceOpen() {
+    try {
+      this.ensure();
+      [220, 277.18, 329.63, 440].forEach((f, i) => setTimeout(() => this.tone(f, 2.4, 0.14, 'sine'), i * 65));
+    } catch { /* ignore */ }
+  }
+  choiceConfirm() {
+    try {
+      this.ensure();
+      [392.0, 493.88, 587.33, 783.99].forEach((f, i) => setTimeout(() => this.tone(f, 1.8, 0.2, 'triangle'), i * 65));
+    } catch { /* ignore */ }
   }
   tone(freq, dur = 2.2, vol = 0.24, type = 'sine') {
     if (!this.ctx || !this.gain) return;
@@ -328,6 +541,42 @@ function downloadCertificatePng() {
   a.download = 'Yomna-Louvre-19th-Certificate-HEY.png'; a.href = c.toDataURL('image/png'); a.click();
 }
 
+function downloadEndingCertificatePng(ending) {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 840;
+  const ctx = c.getContext('2d');
+  const pal = ending.palette || ['#2a1e14', '#150f0a', '#0b0806'];
+  const accent = ending.accent || '#e8c268';
+  const g = ctx.createRadialGradient(600, 260, 60, 600, 420, 780);
+  g.addColorStop(0, pal[0]); g.addColorStop(0.6, pal[1]); g.addColorStop(1, pal[2]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 1200, 840);
+  ctx.strokeStyle = accent; ctx.lineWidth = 4; ctx.strokeRect(30, 30, 1140, 780);
+  ctx.strokeStyle = 'rgba(255,244,210,0.28)'; ctx.lineWidth = 1.5; ctx.strokeRect(46, 46, 1108, 748);
+  ctx.textAlign = 'center';
+  ctx.direction = 'ltr'; ctx.fillStyle = accent; ctx.font = '600 18px Cinzel, serif';
+  ctx.fillText('HEY  •  INTERACTIVE PARIS & LOUVRE STORY ENDING  •  5 DECEMBER 2026', 600, 108);
+  ctx.direction = 'rtl'; ctx.fillStyle = '#fbf0cf'; ctx.font = '700 44px Amiri, serif';
+  ctx.fillText(ending.titleAr, 600, 192);
+  ctx.fillStyle = accent; ctx.font = '700 58px Amiri, serif';
+  ctx.fillText(`الفنانة ${SITE_CONFIG.artistName} — العام التاسع عشر`, 600, 286);
+  ctx.fillStyle = '#f8f1e4'; ctx.font = '500 24px Cairo, sans-serif';
+  const words = ending.epilogueAr.split(' ');
+  const lines = []; let cur = '';
+  for (const w of words) {
+    if ((cur + ' ' + w).length > 52) { lines.push(cur.trim()); cur = w; }
+    else cur += ' ' + w;
+  }
+  if (cur.trim()) lines.push(cur.trim());
+  lines.slice(0, 3).forEach((ln, i) => ctx.fillText(ln, 600, 384 + i * 48));
+  ctx.fillStyle = accent; ctx.font = '600 20px Cairo, sans-serif';
+  ctx.fillText('مُهداة وموقّعة بكل فخر ومحبة من عائلتكِ:', 600, 616);
+  ctx.fillStyle = '#fbf0cf'; ctx.font = '700 30px Amiri, serif';
+  ctx.fillText(SITE_CONFIG.familySignOffAr, 600, 672);
+  ctx.direction = 'ltr'; ctx.fillStyle = 'rgba(238,210,138,0.68)'; ctx.font = '500 14px Cinzel, serif';
+  ctx.fillText('DESIGNED & DEVELOPED BY ENG / MOHAMED TAREK  •  HEY EDITION', 600, 756);
+  const a = document.createElement('a');
+  a.download = `Yomna-Ending-${ending.id}-HEY.png`; a.href = c.toDataURL('image/png'); a.click();
+}
+
 /* ==================== MAIN BOOTSTRAP ==================== */
 function bootstrap() {
   const audio = new LouvreAudio();
@@ -472,6 +721,9 @@ function bootstrap() {
         vault: '💌 افتح صندوق العائلة',
         cake: '🎂 احتفل بتورتة الـ 19',
         'cake-scroll': '📜 اقرأ الورقة بجانب التورتة',
+        'love-locks': '🔐 افتح أقفال العائلة الثمانية',
+        'comfort-jar': '🫙 اسحبي ورقة من برطمان الطمأنينة',
+        'star-telescope': '🔭 انظري من تلسكوب النجمة يمنى',
       };
       tourExploreBtn.textContent = labels[wp.interactId] || '📜 استكشف المحطة';
       tourExploreBtn.dataset.interact = wp.interactId;
@@ -507,9 +759,14 @@ function bootstrap() {
     }
   };
 
+  let telescopeRaf = 0;
+  let stopTelescopeRender = () => {};
+  let closeStoryChoiceOverlay = () => {};
+
   const openModal = (id) => {
     const m = document.getElementById(id);
     if (!m) return;
+    closeStoryChoiceOverlay(true);
     toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
     m.classList.add('open'); m.setAttribute('aria-hidden', 'false');
     world.pauseGuidedTour();
@@ -521,8 +778,12 @@ function bootstrap() {
     const m = document.getElementById(id);
     if (!m) return;
     m.classList.remove('open'); m.setAttribute('aria-hidden', 'true');
+    if (id === 'telescope-modal') stopTelescopeRender();
   };
-  const closeAllModals = () => { document.querySelectorAll('.museum-modal.open').forEach((m) => closeModal(m.id)); };
+  const closeAllModals = () => {
+    document.querySelectorAll('.museum-modal.open').forEach((m) => closeModal(m.id));
+    closeStoryChoiceOverlay(true);
+  };
 
   document.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
   document.querySelectorAll('.museum-modal').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) closeModal(m.id); }));
@@ -632,6 +893,10 @@ function bootstrap() {
       audio.chime();
       const firstSlide = getSlidesForWaypoint(wp)[0] || '';
       audio.speakAr(firstSlide);
+      if (typeof maybeTriggerChapterAtWaypoint === 'function') maybeTriggerChapterAtWaypoint(idx);
+    },
+    onGrandFinaleChange(active, endingId) {
+      if (typeof handleGrandFinaleState === 'function') handleGrandFinaleState(active, endingId);
     },
     onProximityChange(item) {
       activeInteractId = item?.id || null;
@@ -777,6 +1042,12 @@ function bootstrap() {
     mctx.restore();
   };
   window.setInterval(drawMiniMap, 120);
+
+  // Spatial Paris Waterfall Ambience & Responsive BMW Engine Sound Sync (Desktop + Mobile!)
+  window.setInterval(() => {
+    const tel = world.getMiniMapTelemetry();
+    audio.setSpatialAudio(tel.waterfallDist, tel.drivingBmw, tel.bmwKmh, world.portalPaused || world.orientationPaused);
+  }, 160);
 
   // Silky 60FPS requestAnimationFrame BMW Steering Wheel & Speedometer Loop (zero 50ms stutter!)
   let wheelVisualDeg = 0;
@@ -1080,6 +1351,8 @@ function bootstrap() {
   document.getElementById('cm-blow-btn').addEventListener('click', () => setBlownState(!candlesBlown));
   document.getElementById('cm-fw-btn').addEventListener('click', () => { world.launchFireworks(); audio.chime(); });
   document.getElementById('cm-cert-btn').addEventListener('click', downloadCertificatePng);
+  const cmFinaleBtn = document.getElementById('cm-finale-btn');
+  if (cmFinaleBtn) cmFinaleBtn.addEventListener('click', () => { closeModal('cake-modal'); startGrandFinaleExperience(); });
 
   const micBtn = document.getElementById('cm-mic-btn'), micLbl = document.getElementById('cm-mic-label');
   let micStream = null, micCtx = null, micRaf = 0, micOn = false;
@@ -1147,9 +1420,466 @@ function bootstrap() {
       audio.chime();
       audio.speakAr('ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف');
       openModal('cake-scroll-modal');
+    } else if (id === 'love-locks') {
+      audio.sparkleChime();
+      openModal('love-locks-modal');
+    } else if (id === 'comfort-jar') {
+      audio.chime();
+      drawComfortJarNote(true);
+      openModal('comfort-jar-modal');
+    } else if (id === 'star-telescope') {
+      audio.sparkleChime();
+      openModal('telescope-modal');
+      startTelescopeRender();
     }
   }
   proximityBtn.addEventListener('click', () => { if (activeInteractId) handleInteract(activeInteractId); });
+
+  // ==================== PC-STYLE INTERACTIVE CHOICE STORY ENGINE (4 CHAPTERS → 3 BRANCHING ENDINGS) ====================
+  const cinemaLetterbox = document.getElementById('cinema-letterbox');
+  const storyConsequencePill = document.getElementById('story-consequence-pill');
+  const storyConsequenceText = document.getElementById('story-consequence-text');
+  const storyChoiceOverlay = document.getElementById('story-choice-overlay');
+  const scChapterBadge = document.getElementById('sc-chapter-badge');
+  const scPathIndicator = document.getElementById('sc-path-indicator');
+  const scPromptAr = document.getElementById('sc-prompt-ar');
+  const scSubAr = document.getElementById('sc-sub-ar');
+  const scChoicesGrid = document.getElementById('sc-choices-grid');
+  const scSkipBtn = document.getElementById('sc-skip-btn');
+
+  const grandFinaleOverlay = document.getElementById('grand-finale-overlay');
+  const gfEndingTag = document.getElementById('gf-ending-tag');
+  const gfSkipBtn = document.getElementById('gf-skip-btn');
+  const gfCreditsStage = document.getElementById('gf-credits-stage');
+  const gfCreditKicker = document.getElementById('gf-credit-kicker');
+  const gfCreditTitle = document.getElementById('gf-credit-title');
+  const gfCreditSub = document.getElementById('gf-credit-sub');
+
+  const storySelections = new Array(STORY_CHAPTERS.length).fill(null);
+  const autoTriggeredChapters = new Set();
+  const unlockedEndings = new Set();
+  let activeChoiceChapterIdx = -1;
+  let consequenceTimer = 0;
+  let finaleCreditTimers = [];
+  let suppressEndingOnFinaleStop = false;
+  let lastEndingIdShown = 'artist';
+
+  try {
+    const savedEndings = JSON.parse(window.localStorage.getItem(STORY_ENDINGS_KEY) || '[]');
+    if (Array.isArray(savedEndings)) savedEndings.forEach((id) => { if (STORY_ENDINGS[id]) unlockedEndings.add(id); });
+  } catch { /* ignore */ }
+
+  const persistUnlockedEndings = () => {
+    try { window.localStorage.setItem(STORY_ENDINGS_KEY, JSON.stringify(Array.from(unlockedEndings))); } catch { /* ignore */ }
+  };
+
+  const computeDominantEndingId = () => {
+    const scores = { artist: 0, conqueror: 0, family: 0 };
+    let lastPath = 'artist';
+    for (let i = 0; i < storySelections.length; i++) {
+      const sel = storySelections[i];
+      if (sel && scores[sel.path] !== undefined) {
+        scores[sel.path] += i === STORY_CHAPTERS.length - 1 ? 1.5 : 1; // Final Rotunda vow breaks ties!
+        lastPath = sel.path;
+      }
+    }
+    const maxScore = Math.max(scores.artist, scores.conqueror, scores.family);
+    if (maxScore <= 0) return 'artist';
+    if (scores[lastPath] === maxScore) return lastPath;
+    if (scores.artist >= scores.conqueror && scores.artist >= scores.family) return 'artist';
+    if (scores.conqueror >= scores.family) return 'conqueror';
+    return 'family';
+  };
+
+  const getPathIndicatorLabel = () => {
+    const answered = storySelections.filter(Boolean).length;
+    if (answered === 0) return 'مسار الرحلة: في انتظار قراركِ الأول';
+    const dom = STORY_ENDINGS[computeDominantEndingId()];
+    return `المسار الغالب (${answered}/${STORY_CHAPTERS.length}): ${dom.shortAr}`;
+  };
+
+  const showConsequenceBanner = (msg) => {
+    if (!storyConsequencePill || !storyConsequenceText) return;
+    storyConsequenceText.textContent = msg;
+    storyConsequencePill.classList.add('show');
+    storyConsequencePill.setAttribute('aria-hidden', 'false');
+    clearTimeout(consequenceTimer);
+    consequenceTimer = window.setTimeout(() => {
+      storyConsequencePill.classList.remove('show');
+      storyConsequencePill.setAttribute('aria-hidden', 'true');
+    }, 4600);
+  };
+
+  closeStoryChoiceOverlay = (exitCam = true) => {
+    if (activeChoiceChapterIdx < 0 && !storyChoiceOverlay.classList.contains('open')) return;
+    activeChoiceChapterIdx = -1;
+    storyChoiceOverlay.classList.remove('open');
+    storyChoiceOverlay.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('story-choice-active');
+    if (exitCam) {
+      if (cinemaLetterbox && !document.body.classList.contains('grand-finale-active')) {
+        cinemaLetterbox.classList.remove('active');
+      }
+      world.exitStoryChoiceCamera();
+    }
+  };
+
+  const openStoryChoice = (chapterIdx, teleportIfFar = false) => {
+    const ch = STORY_CHAPTERS[chapterIdx];
+    if (!ch || !storyChoiceOverlay) return;
+    toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+    document.querySelectorAll('.museum-modal.open').forEach((m) => closeModal(m.id));
+    if (world.grandFinale.active) {
+      suppressEndingOnFinaleStop = true;
+      world.stopGrandFinaleFlight();
+    }
+    const wp = STORY_WAYPOINTS[ch.wpIdx];
+    if (teleportIfFar && wp && Math.hypot(world.playerPos.x - wp.x, world.playerPos.z - wp.z) > 22) {
+      world.teleportToWaypoint(ch.wpIdx, false);
+    }
+    activeChoiceChapterIdx = chapterIdx;
+    autoTriggeredChapters.add(chapterIdx);
+    world.enterStoryChoiceCamera();
+    audio.choiceOpen();
+    document.body.classList.add('story-choice-active');
+    if (cinemaLetterbox) cinemaLetterbox.classList.add('active');
+    scChapterBadge.textContent = ch.badgeAr;
+    scPathIndicator.textContent = getPathIndicatorLabel();
+    scPromptAr.textContent = ch.promptAr;
+    scSubAr.textContent = ch.subAr;
+
+    scChoicesGrid.replaceChildren(...ch.choices.map((choice, idx) => {
+      const btn = el('button', 'sc-choice-card');
+      btn.type = 'button';
+      const top = el('div', 'sc-choice-top');
+      top.append(el('span', 'sc-choice-icon', choice.icon), el('span', 'sc-choice-key', String(idx + 1)));
+      btn.append(
+        top,
+        el('strong', 'sc-choice-title', choice.titleAr),
+        el('span', 'sc-choice-desc', choice.descAr),
+        el('span', 'sc-choice-tag', choice.tagAr)
+      );
+      btn.addEventListener('click', () => pickStoryChoice(chapterIdx, choice));
+      return btn;
+    }));
+
+    storyChoiceOverlay.classList.add('open');
+    storyChoiceOverlay.setAttribute('aria-hidden', 'false');
+    audio.speakAr(ch.promptAr);
+  };
+
+  const pickStoryChoice = (chapterIdx, choiceObj) => {
+    storySelections[chapterIdx] = {
+      chapterIdx,
+      chapterTitleAr: STORY_CHAPTERS[chapterIdx].badgeAr,
+      ...choiceObj,
+    };
+    audio.choiceConfirm();
+    const isFinalChapter = chapterIdx === STORY_CHAPTERS.length - 1;
+    showConsequenceBanner(
+      isFinalChapter
+        ? `سيؤثر هذا الاختيار في نهاية رحلتكِ — جاري إطلاق العرض الختامي (${STORY_ENDINGS[computeDominantEndingId()].shortAr})`
+        : `سيؤثر هذا الاختيار في نهاية رحلتكِ • اخترتِ: ${choiceObj.titleAr}`
+    );
+
+    if (isFinalChapter) {
+      closeStoryChoiceOverlay(false);
+      window.setTimeout(() => startGrandFinaleExperience(), 420);
+    } else {
+      closeStoryChoiceOverlay(true);
+    }
+  };
+
+  if (scSkipBtn) scSkipBtn.addEventListener('click', () => closeStoryChoiceOverlay(true));
+
+  window.addEventListener('keydown', (e) => {
+    if (activeChoiceChapterIdx < 0 || !storyChoiceOverlay.classList.contains('open')) return;
+    if (e.key === '1' || e.key === '2' || e.key === '3') {
+      const ch = STORY_CHAPTERS[activeChoiceChapterIdx];
+      const picked = ch?.choices[Number(e.key) - 1];
+      if (picked) { e.preventDefault(); pickStoryChoice(activeChoiceChapterIdx, picked); }
+    }
+  });
+
+  function maybeTriggerChapterAtWaypoint(wpIdx) {
+    if (world.portalPaused || world.orientationPaused || world.drivingBmw || world.ridingTrain || world.grandFinale.active) return;
+    if (document.querySelector('.museum-modal.open')) return;
+    // Auto-trigger interactive choice cutscenes at Stations 5 (Waterfalls), 9 (Thanaweya Gallery), and 12 (Cake Rotunda) once!
+    const chIdx = STORY_CHAPTERS.findIndex((c, i) => i > 0 && c.wpIdx === wpIdx);
+    if (chIdx > 0 && !autoTriggeredChapters.has(chIdx) && !storySelections[chIdx]) {
+      window.setTimeout(() => {
+        if (!document.querySelector('.museum-modal.open') && !world.portalPaused && !world.drivingBmw && !world.ridingTrain && activeChoiceChapterIdx < 0) {
+          openStoryChoice(chIdx, false);
+        }
+      }, 1150);
+    }
+  }
+
+  // ==================== GRAND FINALE CINEMATIC FILM & BRANCHING ENDING SHOWCASE ====================
+  const clearFinaleCredits = () => {
+    finaleCreditTimers.forEach((id) => clearTimeout(id));
+    finaleCreditTimers = [];
+    if (gfCreditsStage) gfCreditsStage.classList.remove('visible');
+  };
+
+  const openEndingModal = (endingId) => {
+    const ending = STORY_ENDINGS[endingId] || STORY_ENDINGS.artist;
+    lastEndingIdShown = ending.id;
+    unlockedEndings.add(ending.id);
+    persistUnlockedEndings();
+
+    document.getElementById('em-badge').textContent = `${ending.badgeAr} • النهايات المكتشفة: ${unlockedEndings.size} / 3`;
+    document.getElementById('em-title').textContent = ending.titleAr;
+    document.getElementById('em-subtitle').textContent = ending.subtitleAr;
+    document.getElementById('em-epilogue').textContent = ending.epilogueAr;
+
+    const recapHost = document.getElementById('em-choices-recap');
+    const chosenItems = storySelections.filter(Boolean);
+    if (chosenItems.length) {
+      recapHost.replaceChildren(...chosenItems.map((item) => {
+        const card = el('div', 'em-recap-item');
+        card.append(el('strong', '', `${item.icon} ${item.titleAr}`), el('span', '', item.tagAr));
+        return card;
+      }));
+    } else {
+      const card = el('div', 'em-recap-item');
+      card.append(el('strong', '', '✨ عرض ختامي مباشر'), el('span', '', 'يمكنكِ خوض اختيارات القصة الأربعة لاكتشاف النهايات الثلاث كلها.'));
+      recapHost.replaceChildren(card);
+    }
+
+    const strip = document.getElementById('em-unlocked-strip');
+    strip.replaceChildren(...Object.values(STORY_ENDINGS).map((end) => {
+      const done = unlockedEndings.has(end.id);
+      return el('span', `seal-chip${done ? ' found' : ''}`, `${done ? '✓' : '○'} ${end.shortAr}`);
+    }));
+
+    audio.sparkleChime();
+    openModal('ending-modal');
+  };
+
+  function handleGrandFinaleState(active, endingId) {
+    if (active) {
+      document.body.classList.add('grand-finale-active');
+      if (cinemaLetterbox) cinemaLetterbox.classList.add('active');
+      if (grandFinaleOverlay) {
+        grandFinaleOverlay.classList.add('open');
+        grandFinaleOverlay.setAttribute('aria-hidden', 'false');
+      }
+    } else {
+      clearFinaleCredits();
+      document.body.classList.remove('grand-finale-active');
+      if (cinemaLetterbox && !document.body.classList.contains('story-choice-active')) {
+        cinemaLetterbox.classList.remove('active');
+      }
+      if (grandFinaleOverlay) {
+        grandFinaleOverlay.classList.remove('open');
+        grandFinaleOverlay.setAttribute('aria-hidden', 'true');
+      }
+      if (!suppressEndingOnFinaleStop) {
+        openEndingModal(endingId || computeDominantEndingId());
+      }
+      suppressEndingOnFinaleStop = false;
+    }
+  }
+
+  const startGrandFinaleExperience = (endingOverride = null) => {
+    const endingId = endingOverride || computeDominantEndingId();
+    const ending = STORY_ENDINGS[endingId] || STORY_ENDINGS.artist;
+    closeStoryChoiceOverlay(false);
+    document.querySelectorAll('.museum-modal.open').forEach((m) => closeModal(m.id));
+    toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+    unlockedEndings.add(ending.id);
+    persistUnlockedEndings();
+
+    if (gfEndingTag) gfEndingTag.textContent = `🎬 ${ending.shortAr} • العرض الختامي السينمائي`;
+    suppressEndingOnFinaleStop = false;
+    world.startGrandFinaleFlight(ending.id);
+    audio.sparkleChime();
+
+    clearFinaleCredits();
+    const slides = [
+      { at: 600, kicker: '🎬 العرض الختامي السينمائي لرحلة يمنى — باريس 3D', title: ending.titleAr, sub: ending.subtitleAr },
+      { at: 5000, kicker: '💛 بكل المحبة والفخر في عامكِ التاسع عشر', title: 'عائلتكِ معكِ دائماً في كل خطوة', sub: SITE_CONFIG.familySignOffAr },
+      { at: 9600, kicker: '✈️ رسالة لا تُنسى من سماء باريس واللوفر', title: 'الثانوية ليست آخر الطريق بل هي البداية', sub: 'ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف' },
+      { at: 14200, kicker: '🌌 انظري للسماء فوق متحف اللوفر الآن', title: 'YOMNA • 19 — الفنانة القادمة', sub: 'عروض الدرونز المضيئة تكتب اسمكِ في سماء باريس احتفالاً بكِ' },
+      { at: 18400, kicker: '✦ HEY EDITION • 5 DECEMBER 2026 ✦', title: 'كل عامٍ وأنتِ متألقة وسعيدة يا يمنى', sub: 'التصميم والتطوير بواسطة ENG / Mohamed Tarek' },
+    ];
+    slides.forEach((sl) => {
+      finaleCreditTimers.push(window.setTimeout(() => {
+        if (!gfCreditsStage) return;
+        gfCreditsStage.classList.remove('visible');
+        finaleCreditTimers.push(window.setTimeout(() => {
+          gfCreditKicker.textContent = sl.kicker;
+          gfCreditTitle.textContent = sl.title;
+          gfCreditSub.textContent = sl.sub;
+          gfCreditsStage.classList.add('visible');
+        }, 240));
+      }, sl.at));
+    });
+  };
+
+  if (gfSkipBtn) gfSkipBtn.addEventListener('click', () => { world.stopGrandFinaleFlight(); });
+  const emCertBtn = document.getElementById('em-cert-btn');
+  if (emCertBtn) emCertBtn.addEventListener('click', () => downloadEndingCertificatePng(STORY_ENDINGS[lastEndingIdShown] || STORY_ENDINGS.artist));
+  const emReplayBtn = document.getElementById('em-replay-finale-btn');
+  if (emReplayBtn) emReplayBtn.addEventListener('click', () => startGrandFinaleExperience(lastEndingIdShown));
+  const emResetBtn = document.getElementById('em-reset-story-btn');
+  if (emResetBtn) {
+    emResetBtn.addEventListener('click', () => {
+      for (let i = 0; i < storySelections.length; i++) storySelections[i] = null;
+      autoTriggeredChapters.clear();
+      closeModal('ending-modal');
+      openStoryChoice(0, true);
+    });
+  }
+
+  // ==================== MODAL 10: COMFORT JAR FOR THANAWEYA AMMA («برطمان الطمأنينة») ====================
+  let activeJarMood = 'stress';
+  const jarMoodCursor = { stress: 0, tired: 0, exam: 0, joy: 0 };
+  const jarMoodLabels = {
+    stress: '😰 ورقة تهدئة للقلق والضغط',
+    tired: '🥱 ورقة راحة ودعم وقت التعب',
+    exam: '📝 ورقة ثقة وطمأنينة قبل الامتحان',
+    joy: '✨ ورقة فرح وفخر بعامكِ الـ 19',
+  };
+  const cjNoteTag = document.getElementById('cj-note-tag');
+  const cjNoteText = document.getElementById('cj-note-text');
+  const drawComfortJarNote = (advance = true) => {
+    const list = COMFORT_JAR_NOTES[activeJarMood] || COMFORT_JAR_NOTES.stress;
+    const idx = jarMoodCursor[activeJarMood] % list.length;
+    if (advance) jarMoodCursor[activeJarMood] = (idx + 1) % list.length;
+    if (cjNoteTag) cjNoteTag.textContent = `${jarMoodLabels[activeJarMood]} (${idx + 1} / ${list.length})`;
+    if (cjNoteText) cjNoteText.textContent = `«${list[idx]}»`;
+  };
+  drawComfortJarNote(false);
+  document.querySelectorAll('#cj-mood-tabs .cj-mood-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeJarMood = btn.dataset.mood || 'stress';
+      document.querySelectorAll('#cj-mood-tabs .cj-mood-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      drawComfortJarNote(true);
+      audio.chime();
+    });
+  });
+  const cjDrawBtn = document.getElementById('cj-draw-btn');
+  if (cjDrawBtn) {
+    cjDrawBtn.addEventListener('click', () => {
+      drawComfortJarNote(true);
+      audio.sparkleChime();
+    });
+  }
+
+  // ==================== MODAL 11: PONT DES ARTS 8 FAMILY LOVE LOCKS («سور أقفال باريس») ====================
+  const llGrid = document.getElementById('ll-locks-grid');
+  const llPrayerFrom = document.getElementById('ll-prayer-from');
+  const llPrayerText = document.getElementById('ll-prayer-text');
+  const unlockedLocks = new Set();
+  if (llGrid) {
+    const lockBtns = FAMILY_LOVE_LOCKS.map((lk) => {
+      const b = el('button', 'll-lock-btn');
+      b.type = 'button';
+      const icon = el('span', 'll-lock-icon', '🔒');
+      b.append(icon, el('span', '', lk.nameAr), el('span', 'll-lock-role', lk.roleAr));
+      b.addEventListener('click', () => {
+        unlockedLocks.add(lk.id);
+        icon.textContent = '🔓';
+        b.classList.add('unlocked');
+        lockBtns.forEach((other) => other.classList.toggle('active-lock', other === b));
+        if (llPrayerFrom) llPrayerFrom.textContent = `🔐 قفل ${lk.nameAr} (${lk.roleAr}) — ${unlockedLocks.size} / 8 أقفال مفتوحة`;
+        if (llPrayerText) llPrayerText.textContent = lk.prayerAr;
+        audio.sparkleChime();
+        audio.speakAr(lk.prayerAr);
+      });
+      return b;
+    });
+    llGrid.replaceChildren(...lockBtns);
+  }
+
+  // ==================== MODAL 12: STAR YOMNA TELESCOPE EYEPIECE («تلسكوب النجمة يمنى») ====================
+  const teleCanvas = document.getElementById('star-eyepiece-canvas');
+  const tctx = teleCanvas ? teleCanvas.getContext('2d') : null;
+  const bgStars = Array.from({ length: 110 }, (_, i) => ({
+    x: ((i * 73) % 360) + 10,
+    y: ((i * 137) % 360) + 10,
+    r: 0.7 + (i % 4) * 0.45,
+    ph: i * 0.63,
+  }));
+  // Constellation coordinates forming gleaming "19" in Paris night sky!
+  const const19Pts = [
+    [136, 132], [156, 112], [156, 252], [134, 252], [178, 252],
+    [248, 152], [234, 116], [204, 118], [196, 150], [218, 174], [248, 166], [244, 224], [216, 254], [194, 246],
+  ];
+  const const19Edges = [
+    [0, 1], [1, 2], [3, 4],
+    [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 5], [10, 11], [11, 12], [12, 13],
+  ];
+  stopTelescopeRender = () => {
+    if (telescopeRaf) { cancelAnimationFrame(telescopeRaf); telescopeRaf = 0; }
+  };
+  const startTelescopeRender = () => {
+    if (!tctx) return;
+    stopTelescopeRender();
+    const drawFrame = (ms) => {
+      const sec = ms * 0.001;
+      const W = teleCanvas.width, H = teleCanvas.height, cx = W * 0.5, cy = H * 0.5;
+      const bg = tctx.createRadialGradient(cx, cy - 20, 18, cx, cy, W * 0.52);
+      bg.addColorStop(0, '#14234a'); bg.addColorStop(0.55, '#091228'); bg.addColorStop(1, '#03060f');
+      tctx.fillStyle = bg; tctx.fillRect(0, 0, W, H);
+
+      // Soft nebula glow
+      const neb = tctx.createRadialGradient(cx + 12, cy - 6, 10, cx, cy, 130);
+      neb.addColorStop(0, 'rgba(130, 198, 255, 0.22)'); neb.addColorStop(1, 'rgba(130, 198, 255, 0)');
+      tctx.fillStyle = neb; tctx.fillRect(0, 0, W, H);
+
+      // Twinkling background starfield
+      for (let i = 0; i < bgStars.length; i++) {
+        const s = bgStars[i];
+        const a = 0.35 + Math.sin(sec * 2.2 + s.ph) * 0.35;
+        tctx.fillStyle = `rgba(225, 240, 255, ${a.toFixed(2)})`;
+        tctx.beginPath(); tctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); tctx.fill();
+      }
+
+      // Golden constellation lines for "19"
+      tctx.strokeStyle = 'rgba(245, 199, 107, 0.72)';
+      tctx.lineWidth = 1.8;
+      tctx.beginPath();
+      for (const [a, b] of const19Edges) {
+        tctx.moveTo(const19Pts[a][0], const19Pts[a][1]);
+        tctx.lineTo(const19Pts[b][0], const19Pts[b][1]);
+      }
+      tctx.stroke();
+
+      // Luminous constellation stars
+      for (let i = 0; i < const19Pts.length; i++) {
+        const [x, y] = const19Pts[i];
+        const pulse = 3.2 + Math.sin(sec * 3.1 + i) * 1.1;
+        const glow = tctx.createRadialGradient(x, y, 0.5, x, y, pulse * 3.2);
+        glow.addColorStop(0, 'rgba(255, 248, 214, 0.98)');
+        glow.addColorStop(0.45, 'rgba(245, 199, 107, 0.55)');
+        glow.addColorStop(1, 'rgba(245, 199, 107, 0)');
+        tctx.fillStyle = glow;
+        tctx.beginPath(); tctx.arc(x, y, pulse * 3.2, 0, Math.PI * 2); tctx.fill();
+        tctx.fillStyle = '#fff9e6';
+        tctx.beginPath(); tctx.arc(x, y, 2.3, 0, Math.PI * 2); tctx.fill();
+      }
+
+      // Brass telescope crosshair & lens vignette
+      tctx.strokeStyle = 'rgba(245, 199, 107, 0.22)';
+      tctx.lineWidth = 1;
+      tctx.beginPath();
+      tctx.arc(cx, cy, W * 0.44, 0, Math.PI * 2);
+      tctx.moveTo(cx - 18, cy); tctx.lineTo(cx + 18, cy);
+      tctx.moveTo(cx, cy - 18); tctx.lineTo(cx, cy + 18);
+      tctx.stroke();
+
+      tctx.fillStyle = '#ffeab0';
+      tctx.font = '700 13px Cinzel, serif';
+      tctx.textAlign = 'center';
+      tctx.fillText('STAR YOMNA  •  CONSTELLATION XIX', cx, H - 30);
+
+      telescopeRaf = requestAnimationFrame(drawFrame);
+    };
+    telescopeRaf = requestAnimationFrame(drawFrame);
+  };
 
   // ==================== PRO LIVE EVENTS, WEATHER & TOOLS TRAY ====================
   const timeModes = ['sunset', 'day', 'night', 'gallery'];
@@ -1175,6 +1905,74 @@ function bootstrap() {
     toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
     if (world.enterParisTrainRide()) audio.trainHorn();
   };
+
+  // ==================== NEW V32 PRO TOOLS: STORY CHOICES, DRONE SHOW, FINALE, LOVE LOCKS, JAR, TELESCOPE & AMBIENCE ====================
+  const openNextStoryChoiceOrEnding = () => {
+    toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+    const nextIdx = storySelections.findIndex((s) => !s);
+    if (nextIdx >= 0) {
+      openStoryChoice(nextIdx, true);
+    } else {
+      openEndingModal(computeDominantEndingId());
+    }
+  };
+  const gtStoryChoiceBtn = document.getElementById('gt-story-choice-btn');
+  if (gtStoryChoiceBtn) gtStoryChoiceBtn.addEventListener('click', openNextStoryChoiceOrEnding);
+  const storyQuickBtn = document.getElementById('story-quick-btn');
+  if (storyQuickBtn) storyQuickBtn.addEventListener('click', openNextStoryChoiceOrEnding);
+  const gtDronesBtn = document.getElementById('gt-drones-btn');
+  if (gtDronesBtn) {
+    gtDronesBtn.addEventListener('click', () => {
+      toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+      world.focusLouvreDroneShow(-1);
+      audio.sparkleChime();
+      showToast('🌌 انظر للسماء فوق متحف اللوفر: عرض الدرونز الـ 3D المضيئة يتشكّل بين 19 والقلب ولوحة الألوان واسم YOMNA.', 6400);
+    });
+  }
+  const gtFinaleBtn = document.getElementById('gt-finale-btn');
+  if (gtFinaleBtn) {
+    gtFinaleBtn.addEventListener('click', () => {
+      toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+      startGrandFinaleExperience();
+    });
+  }
+  const gtLocksBtn = document.getElementById('gt-locks-btn');
+  if (gtLocksBtn) {
+    gtLocksBtn.addEventListener('click', () => {
+      toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+      world.teleportToWaypoint(4, false);
+      audio.sparkleChime();
+      openModal('love-locks-modal');
+    });
+  }
+  const gtJarBtn = document.getElementById('gt-jar-btn');
+  if (gtJarBtn) {
+    gtJarBtn.addEventListener('click', () => {
+      toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+      drawComfortJarNote(true);
+      audio.chime();
+      openModal('comfort-jar-modal');
+    });
+  }
+  const gtTelescopeBtn = document.getElementById('gt-telescope-btn');
+  if (gtTelescopeBtn) {
+    gtTelescopeBtn.addEventListener('click', () => {
+      toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+      world.enterParisHouseBalcony(true);
+      audio.sparkleChime();
+      openModal('telescope-modal');
+      startTelescopeRender();
+    });
+  }
+  const gtAmbienceBtn = document.getElementById('gt-ambience-btn');
+  if (gtAmbienceBtn) {
+    gtAmbienceBtn.addEventListener('click', () => {
+      const on = audio.toggleAmbience();
+      gtAmbienceBtn.setAttribute('aria-pressed', String(on));
+      gtAmbienceBtn.textContent = on ? '🎧 صوت الشلالات ومحرك BMW الحي: مفعّل' : '🔇 صوت الشلالات ومحرك BMW الحي: متوقف';
+      showToast(on ? '🎧 تم تفعيل صوت الشلالات المتدفقة ومحرك BMW التفاعلي.' : '🔇 تم كتم الأصوات المحيطة للشلالات والمحرك.', 3200);
+    });
+  }
   const gtTrainTopBtn = document.getElementById('gt-train-top-btn');
   if (gtTrainTopBtn) gtTrainTopBtn.addEventListener('click', triggerTrainRide);
   const gtTrainBtn = document.getElementById('gt-train-btn');
@@ -1826,6 +2624,8 @@ function bootstrap() {
     world.pauseGuidedTour();
     world.stopDroneTour();
     world.stopBoulevardCabRide();
+    closeStoryChoiceOverlay(true);
+    if (world.grandFinale.active) { suppressEndingOnFinaleStop = true; world.stopGrandFinaleFlight(); }
     if (world.drivingBmw) world.exitBmwDrive();
     if (world.ridingTrain) world.exitParisTrainRide(false);
     syncMobileOrientationGate();
@@ -1983,6 +2783,8 @@ function bootstrap() {
     syncMobileOrientationGate();
     if (world.drivingBmw) world.exitBmwDrive();
     if (world.ridingTrain) world.exitParisTrainRide(false);
+    closeStoryChoiceOverlay(true);
+    if (world.grandFinale.active) { suppressEndingOnFinaleStop = true; world.stopGrandFinaleFlight(); }
     populatePersonalLetter(activeRole);
     portal.classList.remove('hidden'); portal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('portal-open');

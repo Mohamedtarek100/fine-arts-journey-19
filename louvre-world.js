@@ -75,7 +75,9 @@ import {
   createSkyBannerTexture,
   createTrainLiveryTexture,
   createCakeScrollTexture,
-} from './louvre-assets.js?v=311';
+  createFlowingWaterfallTexture,
+  createComfortJarLabelTexture,
+} from './louvre-assets.js?v=32';
 
 export const BMW_PAINTS = [
   { id: 'sapphire', labelAr: 'أزرق ياقوتي BMW', hex: 0x0b3b78 },
@@ -358,7 +360,7 @@ export class LouvreParisWorld3D {
     this.trainTargetZ = 28;
     this.trainClackAccum = 0;
 
-    // Sky Banner Planes, Louvre Fireworks Rockets & Destination Sky-Beacon
+    // Sky Banner Planes, Louvre Fireworks Rockets, 3D Morphing Drone Show & Destination Sky-Beacon
     this.skyPlanes = [];
     this.skyRockets = [];
     this.rocketBurstParticles = [];
@@ -366,6 +368,20 @@ export class LouvreParisWorld3D {
     this.rocketBarrageQueue = 0;
     this.destinationBeacon = null;
     this.beaconEnabled = true;
+
+    // Photorealistic Flowing Waterfalls, 3D Sky Drone Show, Carpet Halos, PC Choice Camera & Grand Finale
+    this.waterfallTex = null;
+    this.waterfallMistPoints = null;
+    this.waterfallMistData = [];
+    this.droneShowPoints = null;
+    this.droneShowTargets = [];
+    this.droneShowFormationIdx = 0;
+    this.droneShowTimer = 0;
+    this.droneShowLockedFormation = -1;
+    this.carpetHalos = [];
+    this.carpetHaloIdx = 0;
+    this.storyChoiceCam = { active: false, anchor: new THREE.Vector3(), orbitAngle: 0, savedYaw: 0, savedPitch: 0 };
+    this.grandFinale = { active: false, time: 0, endingId: 'artist', dur: 22 };
 
     // Zone-based scene groups for instant indoor/outdoor culling
     this.outdoorCityGroup = new THREE.Group();
@@ -636,6 +652,7 @@ export class LouvreParisWorld3D {
     this.buildParisExpressRailwayAndTrain();
     this.buildSkyBannerPlanes();
     this.buildLouvreSkyRockets();
+    this.buildLouvreDroneShow();
     this.buildDestinationSkyBeacon();
     this.buildOpenPortalLouvrePyramidAndFountain();
     this.buildLouvreGrandGalleryInterior();
@@ -646,6 +663,7 @@ export class LouvreParisWorld3D {
     this.buildGrandRotundaAndRealisticCake();
     this.buildWeatherParticles();
     this.buildPawPrintPool();
+    this.buildCarpetHaloPool();
 
     // Freeze matrixAutoUpdate on ALL static city, plaza & museum meshes so Three.js skips thousands of matrix rebuilds!
     this.freezeStaticTree(this.outdoorCityGroup);
@@ -1228,6 +1246,35 @@ export class LouvreParisWorld3D {
     const artDesk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.85, 2.6), this.mats.woodDark); artDesk.position.set(4.6, 5.0, 3.8);
     const chandelier = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 8, 20), this.mats.goldGlow); chandelier.rotation.x = Math.PI / 2; chandelier.position.set(2.0, 8.8, 0);
     house.add(landing, sofa, table, lamp1, lamp2, artDesk, chandelier);
+
+    // ---- 🔭 STAR YOMNA BRASS TELESCOPE ON 2ND-FLOOR PARIS BALCONY ----
+    const teleGrp = new THREE.Group();
+    teleGrp.position.set(10.1, 4.61, -1.6); // World (-22.9, 4.61, 298.4)
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 1.35, 6), this.mats.woodDark);
+      leg.position.set(Math.cos(a) * 0.28, 0.62, Math.sin(a) * 0.28);
+      leg.rotation.set(Math.sin(a) * 0.24, 0, -Math.cos(a) * 0.24);
+      teleGrp.add(leg);
+    }
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.055, 1.25, 12), this.mats.gold);
+    tube.position.set(0.18, 1.44, 0); tube.rotation.z = -1.08;
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12), this.mats.glassDoor);
+    lens.position.set(0.74, 1.72, 0); lens.rotation.y = Math.PI / 2;
+    const teleGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffe49e, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+    teleGlow.scale.set(1.1, 1.1, 1); teleGlow.position.set(0.4, 1.72, 0);
+    const teleHit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 1.5), new THREE.MeshBasicMaterial({ visible: false }));
+    teleHit.position.set(0, 1.1, 0); teleHit.userData.interactId = 'star-telescope';
+    teleGrp.add(tube, lens, teleGlow, teleHit);
+    house.add(teleGrp);
+    this.interactables.push({
+      id: 'star-telescope',
+      titleAr: 'تلسكوب النجمة يمنى (الشرفة)',
+      badgeAr: '🔭 اضغط للنظر عبر تلسكوب النجمة يمنى في سماء باريس',
+      mesh: teleHit,
+      worldPos: new THREE.Vector3(-22.9, 5.8, 298.4),
+      radius: 7.5,
+    });
 
     const stairHit = new THREE.Mesh(new THREE.BoxGeometry(5.5, 4.2, 6.5), new THREE.MeshBasicMaterial({ visible: false }));
     stairHit.position.set(6.5, 2.0, 0); stairHit.userData.interactId = 'house-stairs'; house.add(stairHit);
@@ -2251,6 +2298,184 @@ export class LouvreParisWorld3D {
     this.spawnSingleLouvreRocket();
   }
 
+  /* ==================== 3D MORPHING AERIAL DRONE LIGHT SHOW OVER MUSÉE DU LOUVRE (1 DRAW CALL!) ==================== */
+  buildLouvreDroneShow() {
+    const N = 320;
+    const makeFormation = (pts) => {
+      const arr = new Float32Array(N * 3);
+      for (let i = 0; i < N; i++) {
+        const p = pts[i % pts.length];
+        arr[i * 3] = p[0] + (Math.random() - 0.5) * 0.25;
+        arr[i * 3 + 1] = p[1] + (Math.random() - 0.5) * 0.25;
+        arr[i * 3 + 2] = p[2] + (Math.random() - 0.5) * 0.35;
+      }
+      return arr;
+    };
+    const sampleSegs = (segs, perSeg = 14) => {
+      const out = [];
+      segs.forEach(([x0, y0, x1, y1]) => {
+        for (let i = 0; i < perSeg; i++) {
+          const t = i / Math.max(1, perSeg - 1);
+          out.push([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 0]);
+        }
+      });
+      return out;
+    };
+
+    // Formation 0: Giant Luminous "19" in Paris Sky
+    const pts19 = sampleSegs([
+      [-10, -8, -10, 9], [-12.5, 5.5, -10, 9], [-13, -8, -7, -8], // "1"
+      [2, 9, 10, 9], [10, 9, 10, -8], [2, 9, 2, 1], [2, 1, 10, 1], [2, -8, 10, -8], // "9"
+    ], 34);
+    for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; pts19.push([Math.cos(a) * 18, Math.sin(a) * 12, -1]); }
+
+    // Formation 1: Beating Rose-Gold Heart (Family Ending signature)
+    const ptsHeart = [];
+    for (let i = 0; i < 240; i++) {
+      const a = (i / 240) * Math.PI * 2;
+      const hx = 16 * Math.pow(Math.sin(a), 3) * 0.92;
+      const hy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * 0.92;
+      ptsHeart.push([hx, hy + 1.5, Math.sin(a * 2) * 1.4]);
+    }
+    for (let i = 0; i < 80; i++) { const a = (i / 80) * Math.PI * 2; ptsHeart.push([Math.cos(a) * 20, Math.sin(a) * 14, -2]); }
+
+    // Formation 2: Artist Palette & Paintbrush (Fine Arts Ending signature)
+    const ptsPalette = [];
+    for (let i = 0; i < 160; i++) {
+      const a = (i / 160) * Math.PI * 2;
+      const r = 11.5 + Math.sin(a * 2) * 1.8 - (Math.cos(a - 0.5) > 0.65 ? 3.2 : 0);
+      ptsPalette.push([Math.cos(a) * r * 1.25, Math.sin(a) * r * 0.88, 0]);
+    }
+    [[-6, 4], [-1, 6], [5, 5], [7, 0], [-6, -2]].forEach(([px, py]) => {
+      for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; ptsPalette.push([px + Math.cos(a) * 1.6, py + Math.sin(a) * 1.6, 0.5]); }
+    });
+    sampleSegs([[-12, -10, 14, 11], [-11, -11, 15, 10]], 35).forEach((p) => ptsPalette.push(p));
+
+    // Formation 3: Glowing "YOMNA" + Star Crown
+    const ptsYomna = sampleSegs([
+      [-18, 6, -15, 1], [-12, 6, -15, 1], [-15, 1, -15, -5], // Y
+      [-9, 6, -5, 6], [-5, 6, -5, -5], [-5, -5, -9, -5], [-9, -5, -9, 6], // O
+      [-2, -5, -2, 6], [-2, 6, 1, 1], [1, 1, 4, 6], [4, 6, 4, -5], // M
+      [7, -5, 7, 6], [7, 6, 11, -5], [11, -5, 11, 6], // N
+      [14, -5, 16.5, 6], [16.5, 6, 19, -5], [15, 0, 18, 0], // A
+      [-10, 10, 0, 13], [0, 13, 10, 10], // Star Crown arc
+    ], 16);
+
+    this.droneShowTargets = [
+      { pos: makeFormation(pts19), colA: new THREE.Color(0xffe28a), colB: new THREE.Color(0x78d2ff), labelAr: 'رقم 19 المضيء' },
+      { pos: makeFormation(ptsHeart), colA: new THREE.Color(0xff7ca8), colB: new THREE.Color(0xffe094), labelAr: 'قلب العائلة الذهبي' },
+      { pos: makeFormation(ptsPalette), colA: new THREE.Color(0xd29bff), colB: new THREE.Color(0xffd26b), labelAr: 'باليت كلية الفنون الجميلة' },
+      { pos: makeFormation(ptsYomna), colA: new THREE.Color(0xfff4c8), colB: new THREE.Color(0x7cf0c8), labelAr: 'اسم YOMNA في سماء باريس' },
+    ];
+
+    const posArr = new Float32Array(this.droneShowTargets[0].pos);
+    const colArr = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const c = i % 2 === 0 ? this.droneShowTargets[0].colA : this.droneShowTargets[0].colB;
+      colArr[i * 3] = c.r; colArr[i * 3 + 1] = c.g; colArr[i * 3 + 2] = c.b;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+    this.droneShowPoints = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({ size: 2.1, map: this.glowTex, vertexColors: true, transparent: true, opacity: 0.94, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    this.droneShowPoints.position.set(0, 38, -14);
+    this.droneShowPoints.userData.dynamic = true;
+    this.outdoorCityGroup.add(this.droneShowPoints);
+  }
+
+  focusLouvreDroneShow(lockFormationIdx = -1) {
+    if (this.drivingBmw) this.exitBmwDrive();
+    if (this.ridingTrain) this.exitParisTrainRide(false);
+    this.setGuidePhase('idle');
+    if (this.playerPos.z < 12 || this.playerPos.z > 130) this.teleportToWaypoint(4, false);
+    this.setTimeOfDay('night');
+    this.droneShowLockedFormation = lockFormationIdx;
+    if (lockFormationIdx >= 0) this.droneShowFormationIdx = lockFormationIdx;
+    this.targetYaw = 0;
+    this.targetPitch = 0.34;
+    this.launchLouvreRocketShow();
+  }
+
+  /* ==================== PC-STYLE CINEMATIC CHOICE ZOOM-OUT CAMERA & GRAND FINALE FILM ==================== */
+  enterStoryChoiceCamera(anchorPos = null) {
+    if (this.drivingBmw) this.exitBmwDrive();
+    if (this.ridingTrain) this.exitParisTrainRide(false);
+    this.stopDroneTour(); this.stopBoulevardCabRide(); this.setGuidePhase('idle');
+    this.storyChoiceCam.active = true;
+    this.storyChoiceCam.savedYaw = this.targetYaw;
+    this.storyChoiceCam.savedPitch = this.targetPitch;
+    this.storyChoiceCam.orbitAngle = this.playerYaw;
+    this.storyChoiceCam.anchor.copy(anchorPos || this.playerPos);
+  }
+
+  exitStoryChoiceCamera() {
+    if (!this.storyChoiceCam.active) return;
+    this.storyChoiceCam.active = false;
+    this.targetYaw = this.storyChoiceCam.savedYaw;
+    this.playerYaw = this.storyChoiceCam.savedYaw;
+    this.targetPitch = this.storyChoiceCam.savedPitch;
+    this.playerPitch = this.storyChoiceCam.savedPitch;
+    this.camera.position.copy(this.playerPos);
+    this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
+  }
+
+  startGrandFinaleFlight(endingId = 'artist') {
+    this.exitStoryChoiceCamera();
+    if (this.drivingBmw) this.exitBmwDrive();
+    if (this.ridingTrain) this.exitParisTrainRide(false);
+    this.stopDroneTour(); this.stopBoulevardCabRide(); this.setGuidePhase('idle');
+    this.grandFinale.active = true;
+    this.grandFinale.time = 0;
+    this.grandFinale.endingId = endingId;
+    this.setTimeOfDay(endingId === 'artist' ? 'sunset' : 'night');
+    this.droneShowLockedFormation = endingId === 'artist' ? 2 : endingId === 'family' ? 1 : 0;
+    this.droneShowFormationIdx = this.droneShowLockedFormation;
+    this.playerPos.set(0, 1.68, 22);
+    this.updateZoneCulling(true);
+    this.releaseBirthdayLanterns();
+    if (endingId === 'family') this.releaseBirthdayLanterns();
+    this.launchLouvreRocketShow();
+    if (this.callbacks.onGrandFinaleChange) this.callbacks.onGrandFinaleChange(true, endingId);
+  }
+
+  stopGrandFinaleFlight() {
+    if (!this.grandFinale.active) return;
+    this.grandFinale.active = false;
+    this.droneShowLockedFormation = -1;
+    this.playerPos.set(0, 1.68, 20.5);
+    this.targetYaw = 0; this.playerYaw = 0; this.targetPitch = 0.06; this.playerPitch = 0.06;
+    this.camera.position.copy(this.playerPos);
+    this.camera.rotation.set(this.playerPitch, this.playerYaw, 0, 'YXZ');
+    this.updateZoneCulling(true);
+    if (this.callbacks.onGrandFinaleChange) this.callbacks.onGrandFinaleChange(false, this.grandFinale.endingId);
+  }
+
+  buildCarpetHaloPool() {
+    const geo = new THREE.RingGeometry(0.18, 0.42, 20);
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(
+        geo,
+        new THREE.MeshBasicMaterial({ color: 0xffe296, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+      );
+      m.rotation.x = -Math.PI / 2; m.visible = false;
+      this.louvreInteriorGroup.add(m);
+      this.carpetHalos.push({ mesh: m, life: 0 });
+    }
+  }
+
+  spawnCarpetHalo(pos) {
+    if (pos.z > -7 || pos.z < -85) return;
+    const h = this.carpetHalos[this.carpetHaloIdx];
+    this.carpetHaloIdx = (this.carpetHaloIdx + 1) % this.carpetHalos.length;
+    h.mesh.position.set(pos.x, 0.065, pos.z);
+    h.mesh.scale.setScalar(0.5);
+    h.life = 1.0;
+    h.mesh.visible = true;
+  }
+
   /* ==================== DESTINATION SKY-BEACON WAYPOINT GUIDE BEAM ==================== */
   buildDestinationSkyBeacon() {
     const beamMat = new THREE.MeshBasicMaterial({
@@ -2292,18 +2517,143 @@ export class LouvreParisWorld3D {
     const plazaRunner = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 38), this.mats.runnerOverlay);
     plazaRunner.rotation.x = -Math.PI / 2; plazaRunner.position.set(0, 0.045, 13); this.plazaBridgeGroup.add(plazaRunner);
 
+    // ---- REALISTIC 3-TIER FLOWING PARISIAN WATERFALLS & ANIMATED FOUNTAIN BASINS (FLANKING LOUVRE PYRAMID!) ----
+    this.waterfallTex = createFlowingWaterfallTexture();
+    const waterfallMat = new THREE.MeshPhysicalMaterial({
+      map: this.waterfallTex,
+      color: 0xd8f4ff,
+      emissive: 0x265b78,
+      emissiveIntensity: 0.22,
+      roughness: 0.06,
+      metalness: 0.14,
+      transparent: true,
+      opacity: 0.88,
+      clearcoat: 1.0,
+      side: THREE.DoubleSide,
+    });
+    const bronzeSpoutMat = new THREE.MeshStandardMaterial({ color: 0x3b352a, metalness: 0.85, roughness: 0.3 });
+
     [-10.2, 10.2].forEach((px) => {
+      const sign = Math.sign(px);
       const pool = new THREE.Group(); pool.position.set(px, 0, 9.4);
-      const basin = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.36, 12.0), this.mats.marble); basin.position.y = 0.18;
-      const water = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 11.4), this.mats.waterPool); water.rotation.x = -Math.PI / 2; water.position.y = 0.37;
-      pool.add(basin, water);
-      for (let r = 0; r < 2; r++) {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.28, 20), new THREE.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
-        ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.385, -1.5 + r * 3.0); ring.userData.dynamic = true;
-        pool.add(ring); this.fountainRings.push({ mesh: ring, phase: r * 1.6 + (px > 0 ? 0.5 : 0) });
+      const basin = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.44, 12.0), this.mats.marble); basin.position.y = 0.22;
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.1, 12.2), this.mats.limestoneTrim); rim.position.y = 0.46;
+      const water = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 11.4), this.mats.waterPool); water.rotation.x = -Math.PI / 2; water.position.y = 0.43;
+      pool.add(basin, rim, water);
+
+      // 3-Tier Architectural Stone Cascade Wall on Outer Edge Pouring Living Water Inward Into Basin!
+      const wallX = sign * 2.25;
+      const backPillar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3.8, 8.6), this.mats.limestone);
+      backPillar.position.set(wallX, 1.9, 0);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.24, 9.0), this.mats.limestoneTrim);
+      cap.position.set(wallX, 3.9, 0);
+      const tier2 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 8.2), this.mats.marble);
+      tier2.position.set(wallX - sign * 0.55, 2.35, 0);
+      const tier1 = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.24, 7.8), this.mats.marble);
+      tier1.position.set(wallX - sign * 1.05, 1.28, 0);
+      pool.add(backPillar, cap, tier2, tier1);
+
+      // 3 Bronze Decorative Cascade Spouts per Waterfall
+      [-2.4, 0, 2.4].forEach((sz) => {
+        const spout = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.42), bronzeSpoutMat);
+        spout.position.set(wallX - sign * 0.72, 3.38, sz);
+        pool.add(spout);
+      });
+
+      // Flowing Curved Multi-Tier Water Curtains (Upper, Middle & Lower Sheets Scrolling Continuously!)
+      const makeSheet = (w, h, xPos, yPos, tiltZ) => {
+        const sh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), waterfallMat);
+        sh.position.set(xPos, yPos, 0);
+        sh.rotation.y = sign > 0 ? -Math.PI / 2 : Math.PI / 2;
+        sh.rotation.z = tiltZ;
+        sh.userData.dynamic = true;
+        pool.add(sh);
+      };
+      makeSheet(7.4, 1.15, wallX - sign * 0.85, 2.9, sign * 0.14);
+      makeSheet(7.6, 1.18, wallX - sign * 1.48, 1.82, sign * 0.16);
+      makeSheet(7.4, 0.96, wallX - sign * 2.02, 0.86, sign * 0.15);
+
+      // Luminous Splash Foam Bar at the Bottom Impact Line + Expanding Concentric Water Ripples
+      const foamLine = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.95, 7.6),
+        new THREE.MeshBasicMaterial({ map: this.waterfallTex, color: 0xf4fcff, transparent: true, opacity: 0.72, depthWrite: false })
+      );
+      foamLine.rotation.x = -Math.PI / 2;
+      foamLine.position.set(wallX - sign * 2.15, 0.448, 0);
+      foamLine.userData.dynamic = true;
+      pool.add(foamLine);
+
+      for (let r = 0; r < 3; r++) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.34, 20), new THREE.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+        ring.rotation.x = -Math.PI / 2; ring.position.set(wallX - sign * 2.15, 0.455, -2.5 + r * 2.5); ring.userData.dynamic = true;
+        pool.add(ring); this.fountainRings.push({ mesh: ring, phase: r * 1.4 + (px > 0 ? 0.6 : 0) });
       }
       this.boxColliders.push({ minX: px - 3.6, maxX: px + 3.6, minZ: 3.2, maxZ: 15.6 });
       this.plazaBridgeGroup.add(pool);
+    });
+
+    // Real Falling Waterfall Droplets & Rising Mist Spray (1 Draw Call across BOTH Waterfalls!)
+    const mCount = this.isMobile ? 130 : 220;
+    const mPos = new Float32Array(mCount * 3);
+    for (let i = 0; i < mCount; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const isMist = i % 3 === 0;
+      const baseX = side * 10.2 + (side > 0 ? 0.15 : -0.15) + (Math.random() - 0.5) * 0.9;
+      const baseZ = 9.4 + (Math.random() - 0.5) * 7.2;
+      const y = isMist ? 0.48 + Math.random() * 0.9 : 0.5 + Math.random() * 3.1;
+      mPos[i * 3] = baseX; mPos[i * 3 + 1] = y; mPos[i * 3 + 2] = baseZ;
+      this.waterfallMistData.push({
+        side, isMist,
+        x: baseX, y, z: baseZ,
+        vy: isMist ? (0.45 + Math.random() * 0.55) : -(2.4 + Math.random() * 2.2),
+        vx: -side * (isMist ? 0.25 + Math.random() * 0.35 : 0.3 + Math.random() * 0.4),
+        life: Math.random(),
+      });
+    }
+    const mGeo = new THREE.BufferGeometry();
+    mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
+    this.waterfallMistPoints = new THREE.Points(
+      mGeo,
+      new THREE.PointsMaterial({ size: 0.52, map: this.glowTex, color: 0xeaf8ff, transparent: true, opacity: 0.68, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    this.waterfallMistPoints.userData.dynamic = true;
+    this.plazaBridgeGroup.add(this.waterfallMistPoints);
+
+    // ---- 🔐 PONT DES ARTS FAMILY LOVE LOCKS BALUSTRADE (8 GOLDEN PADLOCKS FOR ALL 8 FAMILY MEMBERS!) ----
+    const lockGrp = new THREE.Group();
+    lockGrp.position.set(-8.6, 0, 19.2);
+    lockGrp.rotation.y = 0.24;
+    const railBase = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, 0.22), this.mats.marble); railBase.position.y = 0.07;
+    const railTopBar = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 0.12), this.mats.gold); railTopBar.position.y = 1.18;
+    const railMidBar = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.05, 0.08), this.mats.parisGreenIron); railMidBar.position.y = 0.72;
+    lockGrp.add(railBase, railTopBar, railMidBar);
+    [-1.8, -0.6, 0.6, 1.8].forEach((rx) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.18, 8), this.mats.parisGreenIron);
+      post.position.set(rx, 0.59, 0); lockGrp.add(post);
+    });
+    // 8 Gleaming Gold Family Padlocks mounted cleanly along the rail!
+    const lockBodyGeo = new THREE.BoxGeometry(0.16, 0.2, 0.07);
+    const lockShackleGeo = new THREE.TorusGeometry(0.055, 0.015, 6, 12, Math.PI);
+    for (let i = 0; i < 8; i++) {
+      const lx = -1.48 + i * 0.42;
+      const body = new THREE.Mesh(lockBodyGeo, this.mats.goldGlow); body.position.set(lx, 0.96, 0.06);
+      const sh = new THREE.Mesh(lockShackleGeo, this.mats.gold); sh.position.set(lx, 1.07, 0.06);
+      lockGrp.add(body, sh);
+    }
+    const lockSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: createGuideBadgeTexture('🔐 سور أقفال العيلة (8 أقفال)', 'اضغط لفتح دعوات العائلة ليمنى', '#f6d478'), transparent: true, depthWrite: false }));
+    lockSign.scale.set(2.1, 0.54, 1); lockSign.position.set(0, 1.88, 0);
+    const lockHit = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.2, 1.8), new THREE.MeshBasicMaterial({ visible: false }));
+    lockHit.position.set(0, 1.1, 0); lockHit.userData.interactId = 'love-locks';
+    lockGrp.add(lockSign, lockHit);
+    this.plazaBridgeGroup.add(lockGrp);
+    this.boxColliders.push({ minX: -10.6, maxX: -6.6, minZ: 18.4, maxZ: 20.0 });
+    this.interactables.push({
+      id: 'love-locks',
+      titleAr: 'سور أقفال باريس التذكارية',
+      badgeAr: '🔐 اضغط لفتح أقفال العائلة الثمانية وقراءة دعواتهم السرية ليمنى',
+      mesh: lockHit,
+      worldPos: new THREE.Vector3(-8.6, 1.3, 19.2),
+      radius: 7.5,
     });
 
     const fHit = new THREE.Mesh(new THREE.BoxGeometry(6.6, 2.4, 6.6), new THREE.MeshBasicMaterial({ visible: false }));
@@ -2758,6 +3108,41 @@ export class LouvreParisWorld3D {
       badgeAr: '📜 اضغط لقراءة ورقة الحكمة بجانب التورتة',
       mesh: sHit,
       worldPos: new THREE.Vector3(3.55, 1.6, -90.4),
+      radius: 8.5,
+    });
+
+    // ---- 🫙 COMFORT JAR («برطمان الطمأنينة لتالتة ثانوي») STANDING MIRROR-BALANCED BESIDE THE 3D CAKE! ----
+    const jarGrp = new THREE.Group();
+    jarGrp.position.set(-3.55, 0, 2.6); // World (-3.55, 0, -90.4)
+    jarGrp.rotation.y = 0.52;
+    const jPed = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 1.05, 16), this.mats.marble); jPed.position.y = 0.525;
+    const jRim = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.06, 16), this.mats.goldGlow); jRim.position.y = 1.08;
+    const jGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.84, 18), this.mats.glassLantern); jGlass.position.y = 1.54;
+    const jNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.14, 16), this.mats.glassLantern); jNeck.position.y = 2.02;
+    const jCork = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.27, 0.16, 16), this.mats.gold); jCork.position.y = 2.16;
+    const noteCols = [0xffe49e, 0xffa6c1, 0x8ce2ff, 0x9cf0ba, 0xd8a8ff];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 6), new THREE.MeshStandardMaterial({ color: noteCols[i % noteCols.length], emissive: noteCols[i % noteCols.length], emissiveIntensity: 0.35, roughness: 0.5 }));
+      roll.position.set(Math.cos(a) * 0.16, 1.28 + (i % 3) * 0.18, Math.sin(a) * 0.16);
+      roll.rotation.set(0.35 * Math.sin(i), a, 0.42 * Math.cos(i));
+      jarGrp.add(roll);
+    }
+    const jLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.34), new THREE.MeshBasicMaterial({ map: createComfortJarLabelTexture() }));
+    jLabel.position.set(0, 1.56, 0.41);
+    const jGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffd89e, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false }));
+    jGlow.scale.set(1.8, 1.8, 1); jGlow.position.set(0, 1.6, 0);
+    const jHit = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 2.6, 10), new THREE.MeshBasicMaterial({ visible: false }));
+    jHit.position.y = 1.3; jHit.userData.interactId = 'comfort-jar';
+    jarGrp.add(jPed, jRim, jGlass, jNeck, jCork, jLabel, jGlow, jHit);
+    rotunda.add(jarGrp);
+    this.circleColliders.push({ x: -3.55, z: -90.4, r: 0.95 });
+    this.interactables.push({
+      id: 'comfort-jar',
+      titleAr: 'برطمان الطمأنينة لتالتة ثانوي',
+      badgeAr: '🫙 اضغط لفتح «برطمان الطمأنينة» وسحب رسالة مطمئنة ليمنى',
+      mesh: jHit,
+      worldPos: new THREE.Vector3(-3.55, 1.5, -90.4),
       radius: 8.5,
     });
 
@@ -3239,6 +3624,7 @@ export class LouvreParisWorld3D {
     const headingAr = deg < 45 || deg >= 315 ? 'شمال • نحو اللوفر' : deg < 135 ? 'شرق • جاليري باريس' : deg < 225 ? 'جنوب • قوس النصر' : 'غرب • برج إيفل';
     const bmwKmh = Math.round(Math.abs(this.bmwSpeed) * 3.6);
     const bmwGear = Math.abs(this.bmwSpeed) < 0.35 ? 'P' : this.bmwSpeed < 0 ? 'R' : 'D';
+    const waterfallDist = Math.min(Math.hypot(px + 10.2, pz - 9.4), Math.hypot(px - 10.2, pz - 9.4));
     return {
       px, pz, yaw, gx, gz, guideType: this.activeGuideType,
       seals: this.hiddenSeals, distToLouvre, headingAr, weather: this.weatherMode,
@@ -3248,6 +3634,9 @@ export class LouvreParisWorld3D {
       bmwSportMode: this.bmwSportMode, bmwCameraMode: this.bmwCameraMode,
       ridingTrain: this.ridingTrain, trainKmh: Math.round(Math.abs(this.trainSpeed) * 3.6),
       inHouseUpperFloor: this.inHouseUpperFloor,
+      waterfallDist,
+      inStoryChoice: this.storyChoiceCam.active,
+      inGrandFinale: this.grandFinale.active,
     };
   }
 
@@ -3363,7 +3752,13 @@ export class LouvreParisWorld3D {
     const damp = 1 - Math.exp(-7.2 * dt);
 
     const speedFovBoost = this.drivingBmw ? Math.min(12, Math.abs(this.bmwSpeed) * 0.35) : 0;
-    const desiredFov = this.zoomed ? 24 : this.baseFov + speedFovBoost;
+    const desiredFov = this.storyChoiceCam.active
+      ? this.baseFov + 14
+      : this.grandFinale.active
+        ? this.baseFov + 6
+        : this.zoomed
+          ? 24
+          : this.baseFov + speedFovBoost;
     if (Math.abs(this.camera.fov - desiredFov) > 0.08) {
       this.camera.fov += (desiredFov - this.camera.fov) * damp;
       this.camera.updateProjectionMatrix();
@@ -3548,6 +3943,65 @@ export class LouvreParisWorld3D {
         this.rocketBurstPoints.geometry.attributes.position.needsUpdate = true;
         this.rocketBurstPoints.geometry.attributes.color.needsUpdate = true;
       }
+
+      // 3D Morphing Aerial Drone Light Show above Musée du Louvre (19 -> Heart -> Artist Palette -> YOMNA!)
+      if (this.droneShowPoints && this.droneShowTargets.length) {
+        if (this.droneShowLockedFormation < 0) {
+          this.droneShowTimer += dt;
+          if (this.droneShowTimer > 6.5) {
+            this.droneShowTimer = 0;
+            this.droneShowFormationIdx = (this.droneShowFormationIdx + 1) % this.droneShowTargets.length;
+          }
+        }
+        const form = this.droneShowTargets[this.droneShowFormationIdx];
+        const dPos = this.droneShowPoints.geometry.attributes.position.array;
+        const dCol = this.droneShowPoints.geometry.attributes.color.array;
+        const mRate = 1 - Math.exp(-3.2 * dt);
+        const pulse = 1 + Math.sin(t * 2.6) * 0.035;
+        for (let i = 0; i < dPos.length; i += 3) {
+          dPos[i] += (form.pos[i] * pulse - dPos[i]) * mRate;
+          dPos[i + 1] += (form.pos[i + 1] * pulse + Math.sin(t * 1.8 + i * 0.1) * 0.25 - dPos[i + 1]) * mRate;
+          dPos[i + 2] += (form.pos[i + 2] - dPos[i + 2]) * mRate;
+          const tc = ((i / 3) % 2 === 0) ? form.colA : form.colB;
+          dCol[i] += (tc.r - dCol[i]) * mRate;
+          dCol[i + 1] += (tc.g - dCol[i + 1]) * mRate;
+          dCol[i + 2] += (tc.b - dCol[i + 2]) * mRate;
+        }
+        this.droneShowPoints.geometry.attributes.position.needsUpdate = true;
+        this.droneShowPoints.geometry.attributes.color.needsUpdate = true;
+      }
+    }
+
+    // Photorealistic Flowing Waterfalls & Rising Mist Spray (runs whenever Louvre Plaza is visible!)
+    if (this.plazaBridgeGroup.visible) {
+      if (this.waterfallTex) this.waterfallTex.offset.y = (this.waterfallTex.offset.y + dt * 1.55) % 1;
+      if (this.waterfallMistPoints && this.waterfallMistData.length) {
+        const arr = this.waterfallMistPoints.geometry.attributes.position.array;
+        for (let i = 0; i < this.waterfallMistData.length; i++) {
+          const p = this.waterfallMistData[i];
+          if (p.isMist) {
+            p.y += p.vy * dt;
+            p.x += p.vx * dt;
+            if (p.y > 1.75) {
+              p.y = 0.46;
+              p.x = p.side * 10.2 + (p.side > 0 ? 0.1 : -0.1) + (Math.random() - 0.5) * 0.6;
+              p.z = 9.4 + (Math.random() - 0.5) * 7.2;
+            }
+          } else {
+            p.vy -= 5.4 * dt;
+            p.y += p.vy * dt;
+            p.x += p.vx * dt;
+            if (p.y < 0.45) {
+              p.y = 3.25 + Math.random() * 0.25;
+              p.x = p.side * 10.2 + (p.side > 0 ? 1.4 : -1.4) + (Math.random() - 0.5) * 0.35;
+              p.z = 9.4 + (Math.random() - 0.5) * 7.2;
+              p.vy = -(1.4 + Math.random() * 1.2);
+            }
+          }
+          arr[i * 3] = p.x; arr[i * 3 + 1] = p.y; arr[i * 3 + 2] = p.z;
+        }
+        this.waterfallMistPoints.geometry.attributes.position.needsUpdate = true;
+      }
     }
 
     if (this.destinationBeacon) {
@@ -3558,8 +4012,37 @@ export class LouvreParisWorld3D {
       }
     }
 
-    // ---- 2. GTA-STYLE DRIVABLE HERO BMW WITH INTERACTIVE STEERING WHEEL, GAS/BRAKE PEDALS & PASSENGER GUIDE! ----
-    if (this.ridingTrain && !this.portalPaused) {
+    // ---- 2. PC-STYLE CINEMATIC CHOICE ZOOM-OUT, GRAND FINALE FILM, TRAIN, BMW & FREE WALK ----
+    if (this.grandFinale.active && !this.portalPaused && !this.orientationPaused) {
+      this.grandFinale.time += dt;
+      const p = Math.min(1, this.grandFinale.time / this.grandFinale.dur);
+      // Sweeping cinematic flight: rises out of Cour Napoléon past glowing waterfalls & Pyramid up toward the 3D Drone Light Show!
+      const camZ = THREE.MathUtils.lerp(18, 92, p);
+      const camY = THREE.MathUtils.lerp(2.6, 22.0, Math.sin(p * Math.PI * 0.65));
+      const camX = Math.sin(p * Math.PI * 1.6) * 14.0;
+      this.camera.position.lerp(_TMP_V1.set(camX, camY, camZ), 1 - Math.exp(-3.8 * dt));
+      this._tmpLook.set(0, THREE.MathUtils.lerp(8, 34, p), -12);
+      this.camera.lookAt(this._tmpLook);
+      this.playerPos.set(0, 1.68, Math.max(16, camZ));
+      if (p > 0.58 && this.droneShowLockedFormation !== 3) {
+        this.droneShowLockedFormation = 3; // Morph sky drones into luminous "YOMNA" for the finale climax!
+        this.droneShowFormationIdx = 3;
+      }
+      if (p >= 1) this.stopGrandFinaleFlight();
+    } else if (this.storyChoiceCam.active && !this.portalPaused && !this.orientationPaused) {
+      // Dramatic PC-game cinematic camera zoom-out & gentle 3D orbit around the visitor, guide & landmark!
+      this.storyChoiceCam.orbitAngle += dt * 0.14;
+      const a = this.storyChoiceCam.anchor;
+      const inHall = a.z < -6 && a.z > -81;
+      const dist = a.z < -6 ? 4.4 : 7.8;
+      const elev = a.z < -6 ? 2.75 : 4.4;
+      let desiredX = a.x + Math.sin(this.storyChoiceCam.orbitAngle) * dist;
+      if (inHall) desiredX = Math.max(-6.4, Math.min(6.4, desiredX));
+      const desiredZ = a.z + Math.cos(this.storyChoiceCam.orbitAngle) * dist;
+      this.camera.position.lerp(_TMP_V1.set(desiredX, a.y + elev - 1.68, desiredZ), 1 - Math.exp(-3.4 * dt));
+      this._tmpLook.set(a.x, a.y + (a.z < -6 ? 0.2 : 0.9), a.z - (a.z < -6 ? 4.0 : 8.5));
+      this.camera.lookAt(this._tmpLook);
+    } else if (this.ridingTrain && !this.portalPaused) {
       // Camera & position already driven by Paris Express Train above!
     } else if (this.drivingBmw && this.bmwRoot && !this.portalPaused) {
       let throttle = this.moveInput.forward + this.bmwPedalThrottle;
@@ -3701,6 +4184,7 @@ export class LouvreParisWorld3D {
         this.footstepAccum += movedStep;
         if (this.footstepAccum > (this.playerPos.z > 24 ? 3.2 : 2.1)) {
           this.footstepAccum = 0;
+          if (this.playerPos.z < -7 && this.playerPos.z > -85) this.spawnCarpetHalo(this.playerPos);
           if (this.callbacks.onFootstep) this.callbacks.onFootstep(this.playerPos.z < -6 ? 'wood' : 'stone');
         }
       }
@@ -3918,6 +4402,16 @@ export class LouvreParisWorld3D {
     for (let i = 0; i < this.pawPrints.length; i++) {
       const p = this.pawPrints[i];
       if (p.life > 0) { p.life -= dt * 0.35; p.mesh.material.opacity = Math.max(0, p.life * 0.65); if (p.life <= 0) p.mesh.visible = false; }
+    }
+    for (let i = 0; i < this.carpetHalos.length; i++) {
+      const h = this.carpetHalos[i];
+      if (h.life > 0) {
+        h.life -= dt * 0.72;
+        const sc = 0.5 + (1 - h.life) * 2.1;
+        h.mesh.scale.setScalar(sc);
+        h.mesh.material.opacity = Math.max(0, h.life * 0.52);
+        if (h.life <= 0) h.mesh.visible = false;
+      }
     }
 
     // Tight camera-following 45m×45m texel-snapped directional shadow frustum update!

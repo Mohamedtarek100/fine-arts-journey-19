@@ -752,3 +752,65 @@ export function createCakeScrollTexture() {
   t.anisotropy = 4;
   return t;
 }
+
+/* ==================== SEAMLESS PHOTOREALISTIC FLOWING WATERFALL STREAM TEXTURE ==================== */
+export function createFlowingWaterfallTexture() {
+  const { c, ctx } = makeCanvas(512, 512);
+  const baseG = ctx.createLinearGradient(0, 0, 512, 0);
+  baseG.addColorStop(0, 'rgba(130, 198, 224, 0.58)');
+  baseG.addColorStop(0.25, 'rgba(190, 232, 248, 0.78)');
+  baseG.addColorStop(0.5, 'rgba(145, 210, 236, 0.68)');
+  baseG.addColorStop(0.75, 'rgba(205, 240, 255, 0.82)');
+  baseG.addColorStop(1, 'rgba(130, 198, 224, 0.58)');
+  ctx.fillStyle = baseG;
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 68; i++) {
+    const x = ((i * 73) % 500) + 6;
+    const w = 3 + (i % 6) * 2.2;
+    const yStart = (i * 97) % 512;
+    const segLen = 90 + (i % 5) * 48;
+    const alpha = 0.22 + (i % 4) * 0.14;
+    const drawStreak = (yy) => {
+      const sg = ctx.createLinearGradient(0, yy, 0, yy + segLen);
+      sg.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      sg.addColorStop(0.35, `rgba(242, 252, 255, ${alpha})`);
+      sg.addColorStop(0.7, `rgba(220, 244, 255, ${alpha * 0.85})`);
+      sg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(x, yy, w, segLen);
+    };
+    drawStreak(yStart);
+    if (yStart + segLen > 512) drawStreak(yStart - 512);
+  }
+
+  for (let i = 0; i < 140; i++) {
+    const dx = (i * 137) % 512;
+    const dy = (i * 211) % 512;
+    const dr = 1.2 + (i % 4) * 0.9;
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.32 + (i % 3) * 0.18})`;
+    ctx.beginPath(); ctx.ellipse(dx, dy, dr, dr * 2.8, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 1.4);
+  return t;
+}
+
+/* ==================== COMFORT JAR LABEL TEXTURE (BESIDE 3D CAKE) ==================== */
+export function createComfortJarLabelTexture() {
+  const { c, ctx } = makeCanvas(512, 256);
+  ctx.fillStyle = '#fbf0d4'; ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#b4832b'; ctx.lineWidth = 10; ctx.strokeRect(10, 10, 492, 236);
+  ctx.textAlign = 'center'; ctx.direction = 'rtl';
+  ctx.fillStyle = '#7e212b'; ctx.font = '700 44px Amiri, Georgia, serif';
+  ctx.fillText('برطمان الطمأنينة', 256, 106);
+  ctx.fillStyle = '#24170a'; ctx.font = '700 26px Cairo, sans-serif';
+  ctx.fillText('لأيام تالتة ثانوي • افتحي ورقة', 256, 174);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

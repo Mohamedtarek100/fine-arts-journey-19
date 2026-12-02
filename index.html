@@ -29,7 +29,7 @@
     href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700&family=Cinzel:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./louvre.css?v=311" />
+  <link rel="stylesheet" href="./louvre.css?v=32" />
 </head>
 <body class="portal-open gate-locked">
   <!-- Lightweight Gold HEY Curtain Preloader -->
@@ -350,6 +350,14 @@
   <!-- ==================== PRO LIVE EVENTS, WEATHER & TOOLS MENU ==================== -->
   <div id="pro-tools-tray" class="pro-tools-tray" aria-hidden="true">
     <div class="ptt-row">
+      <p class="ptt-group-title">📖 القصة التفاعلية والعروض السماوية الأسطورية</p>
+      <button id="gt-story-choice-btn" class="ptt-btn gold-hl" type="button">📖 قرار القصة التفاعلية (زوم أوت وتحديد النهاية)</button>
+      <button id="gt-drones-btn" class="ptt-btn gold-hl" type="button">🌌 عرض الدرونز المضيئة فوق اللوفر (19 ← قلب ← YOMNA)</button>
+      <button id="gt-finale-btn" class="ptt-btn gold-hl" type="button">🎬 تشغيل العرض الختامي السينمائي للرحلة</button>
+      <button id="gt-locks-btn" class="ptt-btn" type="button">🔐 سور أقفال العيلة التذكارية (8 أقفال ذهبية)</button>
+      <button id="gt-jar-btn" class="ptt-btn" type="button">🫙 برطمان الطمأنينة لتالتة ثانوي</button>
+      <button id="gt-telescope-btn" class="ptt-btn" type="button">🔭 تلسكوب النجمة يمنى (شرفة منزل باريس)</button>
+
       <p class="ptt-group-title">🎪 أحداث ومواصلات باريس الحية (525 متر)</p>
       <button id="gt-train-btn" class="ptt-btn gold-hl" type="button">🚆 ركوب قطار اللوفر السريع (على القضبان للمتحف مباشرة)</button>
       <button id="gt-bmw-btn" class="ptt-btn gold-hl" type="button">🚗 ركوب وقيادة سيارة BMW بدريكسيون وبنزين وفرامل</button>
@@ -371,6 +379,7 @@
       <button id="gt-uv-tray-btn" class="ptt-btn" type="button" aria-pressed="false">🔍 عدسة أسرار اللوحات (UV): متوقفة</button>
       <button id="gt-zoom-tray-btn" class="ptt-btn" type="button" aria-pressed="false">🔭 عدسة التقريب البصري: 1×</button>
       <button id="gt-voice-btn" class="ptt-btn" type="button" aria-pressed="false">🗣️ الدليل الصوتي العربي: متوقف</button>
+      <button id="gt-ambience-btn" class="ptt-btn" type="button" aria-pressed="true">🎧 صوت الشلالات ومحرك BMW الحي: مفعّل</button>
       <button id="gt-audio-btn" class="ptt-btn" type="button" aria-pressed="false">🔇 موسيقى باريس: متوقفة</button>
       <button id="gt-quality-btn" class="ptt-btn" type="button">🚀 الأداء: خفيف جداً (افتراضي سريع)</button>
       <div id="ptt-perf-readout" class="ptt-perf-readout" aria-live="polite">📊 جاري قياس الأداء المباشر...</div>
@@ -419,6 +428,7 @@
 
       <div class="cg-controls">
         <button id="tour-main-btn" class="cg-btn primary-follow" type="button">🐾 ابدأ الجولة مع بوبس</button>
+        <button id="story-quick-btn" class="cg-btn explore-hl" type="button">📖 قرار القصة</button>
         <button id="tour-slide-btn" class="cg-btn" type="button">📖 تكملة الشرح (2/2)</button>
         <button id="tour-explore-btn" class="cg-btn explore-hl panel-hidden" type="button">📜 استكشف المحطة</button>
         <button id="tour-speed-btn" class="cg-btn" type="button" aria-pressed="false">⚡ سريع</button>
@@ -617,6 +627,7 @@
           <span id="cm-mic-label">🎙️ أو انفخي في المايكروفون لإطفاء الشمعتين</span>
         </button>
         <button id="cm-fw-btn" class="btn-royal-ghost" type="button">🎆 إطلاق ألعاب نارية تحت قبة اللوفر</button>
+        <button id="cm-finale-btn" class="btn-royal-gold compact" type="button">🎬 شاهد العرض الختامي السينمائي ونهاية قصتكِ ✦</button>
       </div>
 
       <div id="cm-wish-box" class="cm-wish-box" aria-hidden="true">
@@ -690,6 +701,117 @@
     </div>
   </div>
 
-  <script type="module" src="./louvre-app.js?v=312"></script>
+  <!-- ==================== PC-STYLE CINEMA LETTERBOX & BRANCHING STORY CHOICE OVERLAY ==================== -->
+  <div id="cinema-letterbox" class="cinema-letterbox" aria-hidden="true">
+    <div class="cinema-bar-top"></div>
+    <div class="cinema-bar-bottom"></div>
+  </div>
+
+  <div id="story-consequence-pill" class="story-consequence-pill" role="status" aria-live="polite" aria-hidden="true">
+    <span>✦</span>
+    <span id="story-consequence-text">سيؤثر هذا الاختيار في نهاية رحلتكِ</span>
+  </div>
+
+  <section id="story-choice-overlay" class="story-choice-overlay" role="dialog" aria-modal="true" aria-labelledby="sc-prompt-ar" aria-hidden="true">
+    <div class="sc-shell">
+      <div class="sc-head">
+        <span id="sc-chapter-badge" class="sc-chapter-badge">📖 الفصل 1 من 4 • قرار يشكّل النهاية</span>
+        <span id="sc-path-indicator" class="sc-path-indicator">مسار الرحلة: متوازن</span>
+      </div>
+      <h2 id="sc-prompt-ar" class="sc-prompt-ar"></h2>
+      <p id="sc-sub-ar" class="sc-sub-ar"></p>
+      <div id="sc-choices-grid" class="sc-choices-grid"></div>
+      <div class="sc-foot">
+        <span class="sc-key-hint">اختاري بالضغط أو مفاتيح 1 • 2 • 3</span>
+        <button id="sc-skip-btn" class="btn-royal-ghost compact-hud" type="button">تأجيل القرار والمتابعة</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== GRAND FINALE CINEMATIC FILM OVERLAY ==================== -->
+  <section id="grand-finale-overlay" class="grand-finale-overlay" aria-hidden="true">
+    <div class="gf-top-bar">
+      <span id="gf-ending-tag" class="gf-ending-tag">🎬 العرض الختامي السينمائي • HEY PARIS 3D</span>
+      <button id="gf-skip-btn" class="btn-royal-gold compact" type="button">🏆 فتح بطاقة النهاية والعودة</button>
+    </div>
+    <div id="gf-credits-stage" class="gf-credits-stage" aria-live="polite">
+      <p id="gf-credit-kicker" class="gf-credit-kicker"></p>
+      <h2 id="gf-credit-title" class="gf-credit-title"></h2>
+      <p id="gf-credit-sub" class="gf-credit-sub"></p>
+    </div>
+  </section>
+
+  <!-- ==================== MODAL 9: BRANCHING STORY ENDING SHOWCASE (3 UNLOCKABLE ENDINGS) ==================== -->
+  <div id="ending-modal" class="museum-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="museum-modal-card ending-theme">
+      <button class="mm-close" data-close-modal="ending-modal" type="button" aria-label="إغلاق">✕</button>
+      <span id="em-badge" class="mm-kicker">🏆 نهاية رحلتكِ التفاعلية • 1 من 3 نهايات</span>
+      <h2 id="em-title"></h2>
+      <p id="em-subtitle" class="mm-sub"></p>
+      <blockquote id="em-epilogue" class="mm-man-quote"></blockquote>
+      <div id="em-choices-recap" class="em-choices-recap"></div>
+      <div id="em-unlocked-strip" class="map-seals-strip"></div>
+      <div class="wm-actions">
+        <button id="em-cert-btn" class="btn-royal-gold compact" type="button">🏆 حفظ شهادة هذه النهاية (PNG) ↓</button>
+        <button id="em-replay-finale-btn" class="btn-royal-ghost" type="button">🎬 إعادة عرض فيلم النهاية</button>
+        <button id="em-reset-story-btn" class="btn-royal-ghost" type="button">🔄 إعادة اختيارات القصة لاكتشاف نهاية أخرى</button>
+      </div>
+      <p class="lp-credit">التصميم والتطوير بواسطة ENG / Mohamed Tarek • HEY Edition</p>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 10: COMFORT JAR FOR THANAWEYA AMMA («برطمان الطمأنينة») ==================== -->
+  <div id="comfort-jar-modal" class="museum-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="museum-modal-card jar-theme">
+      <button class="mm-close" data-close-modal="comfort-jar-modal" type="button" aria-label="إغلاق">✕</button>
+      <span class="mm-kicker">🫙 برطمان الطمأنينة لأيام تالتة ثانوي • القبة الملكية</span>
+      <h2>افتحي ورقة كل ما تحسي بضغط أو تعب</h2>
+      <p class="mm-sub">اختاري إحساسكِ دلوقتي واسحبي ورقة دافئة مرسلة لقلبكِ من عائلتكِ لتطمئني وتكمّلي بفرح.</p>
+      <div id="cj-mood-tabs" class="cj-mood-tabs">
+        <button class="cj-mood-btn active" data-mood="stress" type="button">😰 قلق وضغط</button>
+        <button class="cj-mood-btn" data-mood="tired" type="button">🥱 تعب مذاكرة</button>
+        <button class="cj-mood-btn" data-mood="exam" type="button">📝 قبل امتحان</button>
+        <button class="cj-mood-btn" data-mood="joy" type="button">✨ دفعة فرح</button>
+      </div>
+      <div class="cj-note-card">
+        <span id="cj-note-tag" class="cj-note-tag">✦ ورقة طمأنينة</span>
+        <blockquote id="cj-note-text"></blockquote>
+      </div>
+      <div class="wm-actions">
+        <button id="cj-draw-btn" class="btn-royal-gold compact" type="button">📜 اسحبي ورقة أخرى من البرطمان</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 11: PONT DES ARTS 8 FAMILY LOVE LOCKS («سور أقفال باريس») ==================== -->
+  <div id="love-locks-modal" class="museum-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="museum-modal-card locks-theme">
+      <button class="mm-close" data-close-modal="love-locks-modal" type="button" aria-label="إغلاق">✕</button>
+      <span class="mm-kicker">🔐 سور أقفال باريس التذكارية • ساحة شلالات اللوفر</span>
+      <h2>أقفال العائلة الثمانية المضيئة ليمنى</h2>
+      <p class="mm-sub">اضغطي على أي قفل ذهبي لفتحه وقراءة الدعوة السرية المحفورة عليه ليمنى في عامها الـ 19.</p>
+      <div id="ll-locks-grid" class="ll-locks-grid"></div>
+      <div id="ll-prayer-box" class="ll-prayer-box">
+        <strong id="ll-prayer-from">اختاري قفلاً ذهبياً من الأعلى</strong>
+        <p id="ll-prayer-text">كل قفل يحمل دعوة وأمنية خاصة لا تنطفئ، معلّقة أمام شلالات متحف اللوفر.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 12: STAR YOMNA TELESCOPE EYEPIECE («تلسكوب النجمة يمنى») ==================== -->
+  <div id="telescope-modal" class="museum-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="museum-modal-card tele-theme">
+      <button class="mm-close" data-close-modal="telescope-modal" type="button" aria-label="إغلاق">✕</button>
+      <span class="mm-kicker">🔭 شرفة منزل باريس المفتوح • سماء 5 ديسمبر 2026</span>
+      <h2>كوكبة «النجمة يمنى 19» في سماء باريس</h2>
+      <p class="mm-sub">من شرفة باريس المطلة على برج إيفل، تتشكّل النجوم في السماء برقم عامكِ التاسع عشر.</p>
+      <div class="tele-eyepiece-wrap">
+        <canvas id="star-eyepiece-canvas" width="380" height="380"></canvas>
+      </div>
+      <p class="tele-cert-line">✦ مسجّلة رمزياً باسم الفنانة يمنى — 5 ديسمبر 2026 • باريس • HEY ✦</p>
+    </div>
+  </div>
+
+  <script type="module" src="./louvre-app.js?v=32"></script>
 </body>
 </html>
