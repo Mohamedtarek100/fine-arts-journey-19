@@ -800,6 +800,52 @@ export function createFlowingWaterfallTexture() {
   return t;
 }
 
+/* ==================== SEAMLESS REALISTIC RIPPLING FOUNTAIN POOL CAUSTICS TEXTURE ==================== */
+export function createRealisticWaterRipplesTexture() {
+  const { c, ctx } = makeCanvas(512, 512);
+  const bg = ctx.createRadialGradient(256, 256, 30, 256, 256, 340);
+  bg.addColorStop(0, '#1f6482');
+  bg.addColorStop(0.55, '#154761');
+  bg.addColorStop(1, '#0e3247');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Overlapping luminous water caustics & delicate wave crests (tileable)
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 89) % 512;
+    const y = (i * 149) % 512;
+    const rx = 24 + (i % 5) * 14;
+    const ry = 10 + (i % 4) * 7;
+    const drawWave = (ox, oy) => {
+      ctx.strokeStyle = `rgba(186, 238, 255, ${(0.08 + (i % 4) * 0.045).toFixed(3)})`;
+      ctx.lineWidth = 1.6 + (i % 3) * 0.7;
+      ctx.beginPath();
+      ctx.ellipse(ox, oy, rx, ry, (i % 6) * 0.25, 0, Math.PI * 2);
+      ctx.stroke();
+    };
+    drawWave(x, y);
+    if (x + rx > 512) drawWave(x - 512, y);
+    if (x - rx < 0) drawWave(x + 512, y);
+    if (y + ry > 512) drawWave(x, y - 512);
+    if (y - ry < 0) drawWave(x, y + 512);
+  }
+  // Sparkling sunlit water glints
+  for (let i = 0; i < 120; i++) {
+    const x = (i * 173) % 512;
+    const y = (i * 227) % 512;
+    const r = 1.2 + (i % 3) * 1.0;
+    ctx.fillStyle = `rgba(238, 252, 255, ${(0.22 + (i % 4) * 0.12).toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2.2, 3.6);
+  t.anisotropy = 4;
+  return t;
+}
+
 /* ==================== COMFORT JAR LABEL TEXTURE (BESIDE 3D CAKE) ==================== */
 export function createComfortJarLabelTexture() {
   const { c, ctx } = makeCanvas(512, 256);

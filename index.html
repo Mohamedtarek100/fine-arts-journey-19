@@ -29,7 +29,7 @@
     href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700&family=Cinzel:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./louvre.css?v=321" />
+  <link rel="stylesheet" href="./louvre.css?v=33" />
 </head>
 <body class="portal-open gate-locked">
   <!-- Lightweight Gold HEY Curtain Preloader -->
@@ -350,9 +350,10 @@
   <!-- ==================== PRO LIVE EVENTS, WEATHER & TOOLS MENU ==================== -->
   <div id="pro-tools-tray" class="pro-tools-tray" aria-hidden="true">
     <div class="ptt-row">
-      <p class="ptt-group-title">📖 القصة التفاعلية والعروض السماوية الأسطورية</p>
-      <button id="gt-story-choice-btn" class="ptt-btn gold-hl" type="button">📖 قرار القصة التفاعلية (زوم أوت وتحديد النهاية)</button>
-      <button id="gt-drones-btn" class="ptt-btn gold-hl" type="button">🌌 عرض الدرونز المضيئة فوق اللوفر (19 ← قلب ← YOMNA)</button>
+      <p class="ptt-group-title">📖 القصة التفاعلية المترابطة (8 فصول) والعروض السماوية</p>
+      <button id="gt-story-choice-btn" class="ptt-btn gold-hl" type="button">📖 متابعة القصة التفاعلية (زوم أوت وقرارات مترابطة)</button>
+      <button id="gt-journal-btn" class="ptt-btn gold-hl" type="button">🗂️ سجل فصول القصة وخريطة الترابط (0 / 8)</button>
+      <button id="gt-drones-btn" class="ptt-btn gold-hl" type="button">🌌 عرض الدرونز المضيئة فوق اللوفر (19 ← نجمة اللوفر ← YOMNA)</button>
       <button id="gt-finale-btn" class="ptt-btn gold-hl" type="button">🎬 تشغيل العرض الختامي السينمائي للرحلة</button>
       <button id="gt-locks-btn" class="ptt-btn" type="button">🔐 سور أقفال العيلة التذكارية (8 أقفال ذهبية)</button>
       <button id="gt-jar-btn" class="ptt-btn" type="button">🫙 برطمان الطمأنينة لتالتة ثانوي</button>
@@ -379,7 +380,7 @@
       <button id="gt-uv-tray-btn" class="ptt-btn" type="button" aria-pressed="false">🔍 عدسة أسرار اللوحات (UV): متوقفة</button>
       <button id="gt-zoom-tray-btn" class="ptt-btn" type="button" aria-pressed="false">🔭 عدسة التقريب البصري: 1×</button>
       <button id="gt-voice-btn" class="ptt-btn" type="button" aria-pressed="false">🗣️ الدليل الصوتي العربي: متوقف</button>
-      <button id="gt-ambience-btn" class="ptt-btn" type="button" aria-pressed="true">🎧 صوت الشلالات ومحرك BMW الحي: مفعّل</button>
+      <button id="gt-ambience-btn" class="ptt-btn" type="button" aria-pressed="true">🎧 صوت النافورات الحية ومحرك BMW: مفعّل</button>
       <button id="gt-audio-btn" class="ptt-btn" type="button" aria-pressed="false">🔇 موسيقى باريس: متوقفة</button>
       <button id="gt-quality-btn" class="ptt-btn" type="button">🚀 الأداء: خفيف جداً (افتراضي سريع)</button>
       <div id="ptt-perf-readout" class="ptt-perf-readout" aria-live="polite">📊 جاري قياس الأداء المباشر...</div>
@@ -428,7 +429,8 @@
 
       <div class="cg-controls">
         <button id="tour-main-btn" class="cg-btn primary-follow" type="button">🐾 ابدأ الجولة مع بوبس</button>
-        <button id="story-quick-btn" class="cg-btn explore-hl" type="button">📖 قرار القصة</button>
+        <button id="story-quick-btn" class="cg-btn explore-hl" type="button">📖 تابع القصة (1/8)</button>
+        <button id="story-journal-quick-btn" class="cg-btn" type="button">🗂️ سجل القصة</button>
         <button id="tour-slide-btn" class="cg-btn" type="button">📖 تكملة الشرح (2/2)</button>
         <button id="tour-explore-btn" class="cg-btn explore-hl panel-hidden" type="button">📜 استكشف المحطة</button>
         <button id="tour-speed-btn" class="cg-btn" type="button" aria-pressed="false">⚡ سريع</button>
@@ -715,15 +717,19 @@
   <section id="story-choice-overlay" class="story-choice-overlay" role="dialog" aria-modal="true" aria-labelledby="sc-prompt-ar" aria-hidden="true">
     <div class="sc-shell">
       <div class="sc-head">
-        <span id="sc-chapter-badge" class="sc-chapter-badge">📖 الفصل 1 من 4 • قرار يشكّل النهاية</span>
-        <span id="sc-path-indicator" class="sc-path-indicator">مسار الرحلة: متوازن</span>
+        <span id="sc-chapter-badge" class="sc-chapter-badge">📖 الفصل 1 من 8 • لغز لوحة العام الـ 19</span>
+        <span id="sc-path-indicator" class="sc-path-indicator">مسار الرحلة: في انتظار قراركِ الأول</span>
       </div>
+      <div id="sc-link-callout" class="sc-link-callout panel-hidden"></div>
       <h2 id="sc-prompt-ar" class="sc-prompt-ar"></h2>
       <p id="sc-sub-ar" class="sc-sub-ar"></p>
       <div id="sc-choices-grid" class="sc-choices-grid"></div>
       <div class="sc-foot">
         <span class="sc-key-hint">اختاري بالضغط أو مفاتيح 1 • 2 • 3</span>
-        <button id="sc-skip-btn" class="btn-royal-ghost compact-hud" type="button">تأجيل القرار والمتابعة</button>
+        <div class="sc-foot-btns">
+          <button id="sc-journal-btn" class="btn-royal-ghost compact-hud" type="button">🗂️ سجل القصة</button>
+          <button id="sc-skip-btn" class="btn-royal-ghost compact-hud" type="button">تأجيل القرار والمتابعة</button>
+        </div>
       </div>
     </div>
   </section>
@@ -787,13 +793,13 @@
   <div id="love-locks-modal" class="museum-modal" role="dialog" aria-modal="true" aria-hidden="true">
     <div class="museum-modal-card locks-theme">
       <button class="mm-close" data-close-modal="love-locks-modal" type="button" aria-label="إغلاق">✕</button>
-      <span class="mm-kicker">🔐 سور أقفال باريس التذكارية • ساحة شلالات اللوفر</span>
+      <span class="mm-kicker">🔐 سور أقفال باريس التذكارية • ساحة نافورات اللوفر الحية</span>
       <h2>أقفال العائلة الثمانية المضيئة ليمنى</h2>
       <p class="mm-sub">اضغطي على أي قفل ذهبي لفتحه وقراءة الدعوة السرية المحفورة عليه ليمنى في عامها الـ 19.</p>
       <div id="ll-locks-grid" class="ll-locks-grid"></div>
       <div id="ll-prayer-box" class="ll-prayer-box">
         <strong id="ll-prayer-from">اختاري قفلاً ذهبياً من الأعلى</strong>
-        <p id="ll-prayer-text">كل قفل يحمل دعوة وأمنية خاصة لا تنطفئ، معلّقة أمام شلالات متحف اللوفر.</p>
+        <p id="ll-prayer-text">كل قفل يحمل دعوة وأمنية خاصة لا تنطفئ، معلّقة أمام نافورات متحف اللوفر المضيئة.</p>
       </div>
     </div>
   </div>
@@ -812,6 +818,27 @@
     </div>
   </div>
 
-  <script type="module" src="./louvre-app.js?v=321"></script>
+  <!-- ==================== MODAL 13: INTERCONNECTED 8-CHAPTER PC STORY JOURNAL («سجل القصة المترابطة») ==================== -->
+  <div id="story-journal-modal" class="museum-modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="museum-modal-card journal-theme">
+      <button class="mm-close" data-close-modal="story-journal-modal" type="button" aria-label="إغلاق">✕</button>
+      <span class="mm-kicker">🗂️ حملة القصة الكاملة المترابطة • 8 فصول عبر كل شوارع باريس وقاعات اللوفر</span>
+      <h2>📖 حكاية «لوحة العام التاسع عشر» — سجل القرارات والترابط</h2>
+      <p id="sj-summary-line" class="mm-sub">كل مكان في باريس ومتحف اللوفر يحمل فصلاً مترابطاً مع الفصل الذي قبله ويؤثر في الفصل الذي بعده حتى كشف النهاية.</p>
+      <div class="sj-stats-bar">
+        <span id="sj-progress-pill" class="seal-chip found">الفصول المكتملة: 0 / 8</span>
+        <span id="sj-relic-pill" class="seal-chip">🔑 أداة القصة: لم تُكتشف بعد (الفصل 3)</span>
+        <span id="sj-path-pill" class="seal-chip">المسار الحالي: متوازن</span>
+      </div>
+      <div id="sj-timeline" class="sj-timeline"></div>
+      <div id="sj-endings-strip" class="map-seals-strip"></div>
+      <div class="wm-actions">
+        <button id="sj-continue-btn" class="btn-royal-gold compact" type="button">📖 الانتقال للفصل التالي الآن ✦</button>
+        <button id="sj-reset-btn" class="btn-royal-ghost" type="button">🔄 إعادة القصة من الفصل الأول</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./louvre-app.js?v=33"></script>
 </body>
 </html>

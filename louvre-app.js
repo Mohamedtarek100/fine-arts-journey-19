@@ -13,12 +13,13 @@
 
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=24';
-import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=321';
+import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=33';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
 const SESSION_GATE_KEY = 'yomna_al_rehla_session_v1';
 const STORY_ENDINGS_KEY = 'yomna_story_endings_v1';
+const STORY_CAMPAIGN_KEY = 'yomna_story_campaign_v33';
 const GATE_SALT = 'HEY::AL-REHLA::PARIS-LOUVRE::2026::V29';
 
 // Salted SHA-256 + deterministic fallback digests (ZERO plain-text PINs stored in source!)
@@ -100,54 +101,124 @@ const PHOTO_FILTERS = [
   { label: '🎬 فلتر: نوار سينمائي', css: 'grayscale(0.92) contrast(1.25)' },
 ];
 
-/* ==================== PC-STYLE INTERACTIVE STORY DATA (4 CHAPTERS → 3 BRANCHING ENDINGS) ==================== */
+/* ==================== INTERCONNECTED 8-CHAPTER PC STORY CAMPAIGN («لغز لوحة العام التاسع عشر») ==================== */
+const STORY_RELICS = {
+  artist: '🎨 فرشاة الإلهام الذهبية',
+  conqueror: '🧭 بوصلة الألف طريق',
+  family: '🔑 مفتاح دفء العائلة',
+};
+
 const STORY_CHAPTERS = [
   {
-    id: 'ch1-champs',
+    id: 'ch1-arc',
     wpIdx: 0,
-    badgeAr: '📖 الفصل 1 من 4 • قرار يشكّل النهاية (الشانزليزيه)',
-    promptAr: 'أهلاً بكِ في بداية عامكِ الـ 19 بقلب باريس.. بأي روح ستبدئين رحلتكِ',
-    subAr: 'الكاميرا تتسع الآن لترى الشانزليزيه وقوس النصر من حولكِ، وقراركِ الأول يحدد ملامح النهاية السينمائية.',
+    zoneShortAr: 'قوس النصر والشانزليزيه',
+    badgeAr: '📖 الفصل 1 من 8 • دعوة أمينة متحف اللوفر (الشانزليزيه)',
+    linkSummaryAr: 'تبدأ الحكاية هنا: خطاب مختوم بالشمع يدعو يمنى لجمع 3 أدلة تكشف «لوحة العام التاسع عشر» داخل اللوفر.',
+    promptAr: 'وصلت دعوة سرية من أمينة اللوفر: «هناك لوحة مفقودة تخص عامكِ الـ 19 مخبأة بين باريس والمتحف».. بأي روح تبدئين البحث',
+    subAr: 'قراركِ الأول أمام قوس النصر سيفتح لكِ أسلوب الحوار والأدلة في الفصول السبعة القادمة ويؤثر في نهاية القصة.',
     choices: [
-      { id: 'c1-art', path: 'artist', icon: '🎨', titleAr: 'بعيون الفنانة الحالمة', descAr: 'سأجمع من كل لون ومبنى في باريس إلهاماً جديداً للوحاتي القادمة.', tagAr: '✦ مسار الفنانة الأسطورية' },
-      { id: 'c1-conq', path: 'conqueror', icon: '🚀', titleAr: 'بعزيمة البطلة الواثقة', descAr: 'تالتة ثانوي مجرد بداية صغيرة، ولديّ ألف طريق للوصول إلى القمة.', tagAr: '✦ مسار ألف وسيلة للقمة' },
-      { id: 'c1-fam', path: 'family', icon: '💛', titleAr: 'بدفء العائلة وصحبتها', descAr: 'أجمل ما في أي خطوة هو وجود بابا وماما وإخوتي سنداً لقلبي دائماً.', tagAr: '✦ مسار دفء العائلة الأبدي' },
+      { id: 'c1-art', path: 'artist', icon: '🎨', titleAr: 'بعيون الفنانة الباحثة عن الجمال', descAr: 'سأقرأ تفاصيل باريس وألوانها كلوحة حية وأتتبع أول خيط فني نحو منزل باريس.', tagAr: '✦ يوجّه القصة لمسار الفنانة الأسطورية' },
+      { id: 'c1-conq', path: 'conqueror', icon: '🚀', titleAr: 'بعزيمة البطلة التي تصنع طريقها', descAr: 'سأتقدم بثقة في الشانزليزيه؛ تالتة ثانوي بداية صغيرة ولديّ ألف طريق للهدف.', tagAr: '✦ يوجّه القصة لمسار ألف وسيلة للقمة' },
+      { id: 'c1-fam', path: 'family', icon: '💛', titleAr: 'بحفظ رسائل العائلة كدليل أول', descAr: 'من المؤكد أن عائلتي تركت لي بصمة دافئة في هذا اللغز وسأبحث عنها أولاً.', tagAr: '✦ يوجّه القصة لمسار دفء العائلة الأبدي' },
     ],
   },
   {
-    id: 'ch2-waterfalls',
+    id: 'ch2-house',
+    wpIdx: 1,
+    zoneShortAr: 'منزل باريس وجاليري الشانزليزيه',
+    badgeAr: '📖 الفصل 2 من 8 • الدليل الأول في منزل باريس (الشرفة والجاليري)',
+    linkSummaryAr: 'يرتبط بالفصل 1: داخل منزل باريس المفتوح أمام جاليري الشانزليزيه تجدين صفحة اسكتش قديمة تشير شمالاً نحو شرطة باريس.',
+    promptAr: 'في منزل باريس المفتوح قرب الشرفة وتلسكوب النجمة يمنى، وجدتِ صفحة اسكتش ناقصة تشير شمالاً.. كيف تفكين أول لغز',
+    subAr: 'بجواركِ أضواء جاليري باريس وبرج إيفل، والصفحة تحمل سهماً يقودكِ للمحطة التالية على البوليفارد.',
+    choices: [
+      { id: 'c2-art', path: 'artist', icon: '🔭', titleAr: 'رصد زوايا النور من شرفة التلسكوب', descAr: 'زاوية الظل والنور في الاسكتش تطابق إطلالة الشرفة على إيفل وتدلني على الخيط الثاني.', tagAr: '✦ يعزز مسار الفنانة الأسطورية' },
+      { id: 'c2-conq', path: 'conqueror', icon: '🏎️', titleAr: 'الانطلاق فوراً نحو نقطة شرطة باريس', descAr: 'لا وقت للتردد؛ سأقطع الشانزليزيه بثقة بالـ BMW أو القطار للوصول للخيط الثاني.', tagAr: '✦ يعزز مسار ألف وسيلة للقمة' },
+      { id: 'c2-fam', path: 'family', icon: '💌', titleAr: 'قراءة الملاحظة العائلية على هامش الصفحة', descAr: 'على حافة الصفحة خط يد دافئ من العائلة يطمئنني أنني لست وحدي في الرحلة.', tagAr: '✦ يعزز مسار دفء العائلة الأبدي' },
+    ],
+  },
+  {
+    id: 'ch3-police',
+    wpIdx: 3,
+    zoneShortAr: 'شرطة باريس وطريق القطار وإيفل',
+    badgeAr: '📖 الفصل 3 من 8 • تصريح العبور وأداة القصة (شرطة باريس وإيفل)',
+    linkSummaryAr: 'يرتبط بالفصل 2: عند شرطة باريس وإطلالة إيفل تستلمين أداة خاصة تفتح لكِ بوابة نافورات اللوفر في الفصل 4.',
+    promptAr: 'أمام شرطة باريس والطائرات تحلّق بلافتة «الثانوية ليست آخر الطريق».. أي أداة تذكارية تختارين لحملها إلى اللوفر',
+    subAr: 'هذه الأداة ستبقى معكِ في سجل القصة وستُستخدم مباشرة لفتح بوابة الهرم الزجاجي في الفصل القادم.',
+    choices: [
+      { id: 'c3-art', path: 'artist', icon: '🎨', titleAr: 'حمل «فرشاة الإلهام الذهبية»', descAr: 'أداة تضيء الرسائل الفنية المخفية وتفتح لي أسرار مرسم اللوفر.', tagAr: '✦ يمنحكِ أداة: 🎨 فرشاة الإلهام الذهبية' },
+      { id: 'c3-conq', path: 'conqueror', icon: '🧭', titleAr: 'حمل «بوصلة الألف طريق»', descAr: 'بوصلة تشير دائماً إلى الهدوء والثقة مهما كانت تحديات هذه السنة.', tagAr: '✦ يمنحكِ أداة: 🧭 بوصلة الألف طريق' },
+      { id: 'c3-fam', path: 'family', icon: '🔑', titleAr: 'حمل «مفتاح دفء العائلة»', descAr: 'مفتاح رمزي يربط أقفال باريس الثمانية بصندوق العائلة داخل المتحف.', tagAr: '✦ يمنحكِ أداة: 🔑 مفتاح دفء العائلة' },
+    ],
+  },
+  {
+    id: 'ch4-fountains',
     wpIdx: 4,
-    badgeAr: '📖 الفصل 2 من 4 • قرار يشكّل النهاية (شلالات ساحة اللوفر)',
-    promptAr: 'أمام شلالات اللوفر المتدفقة والهرم الزجاجي.. أي أمنية تهمسين بها للماء',
-    subAr: 'صوت المياه الجارية يملأ ساحة نابليون، وأقفال العائلة الثمانية تلمع بجانبكِ في انتظار اختياركِ.',
+    zoneShortAr: 'نافورات اللوفر الحية والهرم الزجاجي',
+    badgeAr: '📖 الفصل 4 من 8 • بوابة الهرم ونافورات اللوفر الحية (ساحة نابليون)',
+    linkSummaryAr: 'يرتبط بالفصل 3: أمام النافورات الحية المتدفقة وسور الأقفال الثمانية تستخدمين أداتكِ لعبور الهرم الزجاجي إلى القاعات.',
+    promptAr: 'وصلتِ إلى نافورات متحف اللوفر الحية والهرم الزجاجي وبجانبكِ أقفال العائلة الثمانية.. بأي أمنية تعبرين البوابة',
+    subAr: 'أقواس المياه الحية تتلألأ حولكِ وأبواب الهرم تفتح لتدخلكِ إلى أسرار القاعة الكبرى في الفصل الخامس.',
     choices: [
-      { id: 'c2-art', path: 'artist', icon: '✨', titleAr: 'وعد المعرض الفني القادم', descAr: 'أتمنى أن أرى لوحاتي يوماً ما معلّقة في أجمل المعارض ويفتخر بها الجميع.', tagAr: '✦ مسار الفنانة الأسطورية' },
-      { id: 'c2-conq', path: 'conqueror', icon: '🧭', titleAr: 'وعد الثبات والهدوء الداخلي', descAr: 'لن أسمح لقلق أي امتحان أن يسرق شغفي أو يطفئ حماسي لهدفي.', tagAr: '✦ مسار ألف وسيلة للقمة' },
-      { id: 'c2-fam', path: 'family', icon: '🔐', titleAr: 'قفل امتنان لا ينطفئ للعائلة', descAr: 'أحفظ دعوات أهلي في قلبي وأمضي في عامي الجديد وأنا مطمئنة بمحبتهم.', tagAr: '✦ مسار دفء العائلة الأبدي' },
+      { id: 'c4-art', path: 'artist', icon: '✨', titleAr: 'أمنية تعليق لوحتي داخل اللوفر', descAr: 'أرمي عملة في النافورة على أمل أن يسطع اسمي كفنانة في أعرق المعارض.', tagAr: '✦ يعزز مسار الفنانة الأسطورية' },
+      { id: 'c4-conq', path: 'conqueror', icon: '🌊', titleAr: 'أمنية الهدوء وانسياب الأيام بسلام', descAr: 'أتمنى أن تمر سنتي بانسيابية وصفاء مثل مياه هذه النافورات الباريسية.', tagAr: '✦ يعزز مسار ألف وسيلة للقمة' },
+      { id: 'c4-fam', path: 'family', icon: '🔐', titleAr: 'قراءة دعوات سور الأقفال قبل الدخول', descAr: 'أتوقف أمام أقفال العائلة الثمانية لأستمد منها القوة قبل دخول المتحف.', tagAr: '✦ يعزز مسار دفء العائلة الأبدي' },
     ],
   },
   {
-    id: 'ch3-gallery',
+    id: 'ch5-easel',
+    wpIdx: 6,
+    zoneShortAr: 'قاعة الطفولة ومرسم جدار اللوفر',
+    badgeAr: '📖 الفصل 5 من 8 • الدليل الثاني: الجذور والمرسم الحي (القاعة الكبرى)',
+    linkSummaryAr: 'يرتبط بالفصل 4: داخل اللوفر تربط لوحة الطفولة والمرسم الحي بين رحلة الشانزليزيه وموهبة يمنى منذ صغرها.',
+    promptAr: 'داخل القاعة الكبرى بين «لوحة شغف الطفولة» والمرسم الذهبي الـ 3D.. أي توقيع تتركينه على جدار اللوفر',
+    subAr: 'الدليل الثاني يكشف أن حلم يمنى بدأ منذ أول قلم ألوان أمسكت به، قبل سنوات طويلة من الثانوية.',
+    choices: [
+      { id: 'c5-art', path: 'artist', icon: '🖼️', titleAr: 'رسم زخرفة جريئة باسم الفنانة يمنى', descAr: 'أترك بصمة لونية تليق بفنانة لا تتخلى عن ريشتها أبداً.', tagAr: '✦ يعزز مسار الفنانة الأسطورية' },
+      { id: 'c5-conq', path: 'conqueror', icon: '⚡', titleAr: 'كتابة عبارة: خطوة كل يوم نحو القمة', descAr: 'أوثّق على جدار المتحف أن الاستمرار الهادئ يهزم أي توتر.', tagAr: '✦ يعزز مسار ألف وسيلة للقمة' },
+      { id: 'c5-fam', path: 'family', icon: '🤍', titleAr: 'إهداء اللوحة لكل فرد في عائلتي', descAr: 'أكتب أسماء أهلي في زاوية اللوحة لأنهم أول من شجّع موهبتي.', tagAr: '✦ يعزز مسار دفء العائلة الأبدي' },
+    ],
+  },
+  {
+    id: 'ch6-thanaweya',
     wpIdx: 8,
-    badgeAr: '📖 الفصل 3 من 4 • قرار يشكّل النهاية (قاعة اللوفر الكبرى)',
-    promptAr: 'بين لوحة تالتة ثانوي ولوحة كلية الفنون الجميلة.. ما الحقيقة التي تحملينها معكِ',
-    subAr: 'وسط أعمدة اللوفر الذهبية، تقفين أمام أهم رسالتين في هذه السنة الفارقة.',
+    zoneShortAr: 'لوحة تالتة ثانوي وحلم الفنون الجميلة',
+    badgeAr: '📖 الفصل 6 من 8 • نقطة التحول: تالتة ثانوي والفنون الجميلة (اللوفر)',
+    linkSummaryAr: 'يرتبط بالفصل 5: لحظة المواجهة الأصدق في القصة بين ضغط تالتة ثانوي وبريق حلم كلية الفنون الجميلة.',
+    promptAr: 'تقفين الآن بين لوحة «تالتة ثانوي» ولوحة «كلية الفنون الجميلة».. ما الحقيقة التي تعلنينها في قلب المتحف',
+    subAr: 'قراركِ هنا هو محور القصة بأكملها، وسيظهر صداه في ختام اللوفر وتحت القبة الملكية.',
     choices: [
-      { id: 'c3-art', path: 'artist', icon: '🖼️', titleAr: 'موهبتي هي هويتي الحقيقية', descAr: 'الفن ليس مجرد هواية، بل هو الصوت الأصدق الذي يعبّر عن روحي.', tagAr: '✦ مسار الفنانة الأسطورية' },
-      { id: 'c3-conq', path: 'conqueror', icon: '📜', titleAr: 'ثانوية عامة وسيلة من ضمن 1000 وسيلة', descAr: 'قيمتي أكبر من أي اختبار واحد، والنجاح له ألف باب مفتوح للمثابرين.', tagAr: '✦ مسار ألف وسيلة للقمة' },
-      { id: 'c3-fam', path: 'family', icon: '🕊️', titleAr: 'طمأنينتي تبدأ بمن يحبونني', descAr: 'كلما مرّ يوم ثقيل سأعود لرسائل أهلي وبرطمان الطمأنينة لأستعيد قوتي.', tagAr: '✦ مسار دفء العائلة الأبدي' },
+      { id: 'c6-art', path: 'artist', icon: '🎨', titleAr: 'موهبتي أكبر من أي ورقة امتحان', descAr: 'الفن هو هويتي الحقيقية، وكلية الفنون الجميلة هي الأفق الذي أعمل له بحب.', tagAr: '✦ يعزز مسار الفنانة الأسطورية' },
+      { id: 'c6-conq', path: 'conqueror', icon: '📜', titleAr: 'ثانوية عامة وسيلة من ضمن 1000 وسيلة', descAr: 'لا طريق واحد للنجاح؛ أمامي ألف باب وفرصة لأحقق هدفي بثقة وفرح.', tagAr: '✦ يعزز مسار ألف وسيلة للقمة' },
+      { id: 'c6-fam', path: 'family', icon: '🕊️', titleAr: 'حب عائلتي يحميني من كل قلق', descAr: 'كلما شعرتُ بضغط سأتذكر أن قيمتي في قلوب أهلي لا تتغير أبداً.', tagAr: '✦ يعزز مسار دفء العائلة الأبدي' },
     ],
   },
   {
-    id: 'ch4-rotunda',
-    wpIdx: 11,
-    badgeAr: '📖 الفصل 4 من 4 • القرار الحاسم للنهاية (القبة الملكية وتورتة الـ 19)',
-    promptAr: 'تحت القبة الملكية وأمام تورتة الـ 19.. بأي عهد تختمين قصتكِ لتنطلق النهاية',
-    subAr: 'اختياركِ الأخير الآن سيطلق العرض الختامي السينمائي وتشكيل الدرونز المضيئة في سماء باريس.',
+    id: 'ch7-vault',
+    wpIdx: 10,
+    zoneShortAr: 'صندوق العائلة السحابي والرسالة الأهم',
+    badgeAr: '📖 الفصل 7 من 8 • الدليل الثالث: سر اللوحة الضائعة (صندوق العائلة)',
+    linkSummaryAr: 'يرتبط بالفصل 6: تكتمل الأدلة الثلاثة أمام صندوق العائلة السحابي وتنكشف الحقيقة: اللوحة الضائعة هي قصة يمنى نفسها.',
+    promptAr: 'انكشف السر أخيراً: «لوحة العام الـ 19» ليست لوحة معلّقة، بل هي حكايتكِ أنتِ مع عائلتكِ.. ماذا تضعين داخل الصندوق',
+    subAr: 'أمامكِ صندوق العائلة السحابي والرسالة الأهم، ولم يبقَ سوى خطوة واحدة نحو القبة الملكية وتورتة الـ 19.',
     choices: [
-      { id: 'c4-art', path: 'artist', icon: '👑', titleAr: 'عهد انطلاقة الفنانة يمنى', descAr: 'أختار أن يكون عامي الـ 19 بداية إبداع لا حدود له حتى كلية الفنون الجميلة.', tagAr: '✦ يفتح نهاية الفنانة الأسطورية' },
-      { id: 'c4-conq', path: 'conqueror', icon: '🌟', titleAr: 'عهد البطلة الواثقة بقدرتها', descAr: 'أختار أن أعبر هذه السنة بسلام وثقة وأصنع قصتي على طريقتي الخاصة.', tagAr: '✦ يفتح نهاية البطلة الواثقة' },
-      { id: 'c4-fam', path: 'family', icon: '❤️', titleAr: 'عهد اللمة والمحبة الأبدية', descAr: 'أختار أن تبقى فرحة عائلتي وضحكتنا معاً هي الكنز الأكبر في كل أعوامي.', tagAr: '✦ يفتح نهاية دفء العائلة الأبدي' },
+      { id: 'c7-art', path: 'artist', icon: '🌟', titleAr: 'وعد بأول معرض فني حقيقي قريباً', descAr: 'أغلق الصندوق على وعد أن أدعو الجميع قريباً لأول معرض يحمل توقيعي.', tagAr: '✦ يمهّد لنهاية الفنانة الأسطورية' },
+      { id: 'c7-conq', path: 'conqueror', icon: '🏆', titleAr: 'تذكرة ثقة ليوم إعلان النتيجة', descAr: 'أضع رسالة لنفسي المستقبلية: فخورة بكِ كيفما كانت النتيجة لأنكِ اجتهدتِ بصدق.', tagAr: '✦ يمهّد لنهاية البطلة الواثقة' },
+      { id: 'c7-fam', path: 'family', icon: '💌', titleAr: 'رسالة شكر دافئة لكل الـ 7 أفراد', descAr: 'أشكر عصام وهبة ويوسف وإسلام وسلوى ومحمد وندى على هذه الهدية التي لا تُنسى.', tagAr: '✦ يمهّد لنهاية دفء العائلة الأبدي' },
+    ],
+  },
+  {
+    id: 'ch8-rotunda',
+    wpIdx: 11,
+    zoneShortAr: 'القبة الملكية وتورتة العام الـ 19',
+    badgeAr: '📖 الفصل 8 من 8 • الخاتمة الحاسمة (القبة الملكية وتورتة الـ 19)',
+    linkSummaryAr: 'الذروة النهائية: تتجمع كل قراراتكِ من الشانزليزيه حتى اللوفر أمام تورتة الـ 19 والورقة الذهبية لإطلاق الفيلم الختامي والنهاية.',
+    promptAr: 'تحت القبة الملكية أمام تورتة الـ 19 والورقة الذهبية وبرطمان الطمأنينة.. بأي عهد تختمين حكاية رحلتكِ',
+    subAr: 'اختياركِ الحاسم الآن سيجمع كل خيوط الفصول الثمانية ويطلق العرض الختامي السينمائي والدرونز فوق نافورات اللوفر.',
+    choices: [
+      { id: 'c8-art', path: 'artist', icon: '👑', titleAr: 'عهد انطلاقة الفنانة يمنى للعالم', descAr: 'أختار أن يكون عامي التاسع عشر هو عام الإبداع والطريق المضيء نحو الفنون الجميلة.', tagAr: '✦ يفتح نهاية الفنانة الأسطورية' },
+      { id: 'c8-conq', path: 'conqueror', icon: '🚀', titleAr: 'عهد البطلة الواثقة بألف وسيلة', descAr: 'أختار أن أعبر سنتي بسلام وثقة وأثبت أن الثانوية هي البداية الجميلة لا النهاية.', tagAr: '✦ يفتح نهاية البطلة الواثقة' },
+      { id: 'c8-fam', path: 'family', icon: '🏛️', titleAr: 'عهد لمة العائلة ونجمة اللوفر', descAr: 'أختار أن تبقى فرحتنا معاً ودعواتنا لبعض هي أعظم لوحة نرسمها في كل عام.', tagAr: '✦ يفتح نهاية دفء العائلة الأبدي' },
     ],
   },
 ];
@@ -158,7 +229,7 @@ const STORY_ENDINGS = {
     shortAr: '🎨 الفنانة الأسطورية',
     badgeAr: '🏆 النهاية الأولى • مسار الإبداع والفنون الجميلة',
     titleAr: 'نهاية الفنانة الأسطورية — وسام أتيليه اللوفر',
-    subtitleAr: 'اختارت يمنى أن ترى العالم بعين الفن والجمال، فأضاءت الدرونز سماء باريس بلوحة الألوان واسمها المتلألئ.',
+    subtitleAr: 'جمعت يمنى كل الأدلة بعين الفن والجمال، فأضاءت الدرونز سماء باريس بلوحة الألوان واسمها المتلألئ فوق نافورات اللوفر.',
     epilogueAr: '«الفنانة الحقيقية لا تنتظر إذناً من أي اختبار لتبدع. عامكِ الـ 19 يا يمنى هو اللوحة الأجمل، وكلية الفنون الجميلة تنتظر بصمتكِ الذهبية.»',
     palette: ['#2e1f14', '#181124', '#0b0812'],
     accent: '#f5c76b',
@@ -168,7 +239,7 @@ const STORY_ENDINGS = {
     shortAr: '🚀 البطلة الواثقة',
     badgeAr: '🏆 النهاية الثانية • مسار ألف وسيلة للقمة',
     titleAr: 'نهاية البطلة الواثقة — ألف وسيلة لتحقيق الهدف',
-    subtitleAr: 'اختارت يمنى الثبات والهدوء فوق كل ضغط، فانطلقت الصواريخ وتشكّل رقم 19 الذهبي فوق اللوفر تحية لقوتها.',
+    subtitleAr: 'اختارت يمنى الثبات والهدوء في كل محطات باريس، فانطلقت الصواريخ وتشكّل رقم 19 الذهبي فوق نافورات اللوفر تحية لقوتها.',
     epilogueAr: '«ثانوية عامة ما هي إلا وسيلة من ضمن 1000 وسيلة لتحقيق الهدف. أنتِ أقوى من أي قلق، وبإصراركِ الهادئ ستصلين إلى كل ما تحلمين به.»',
     palette: ['#102521', '#0e1828', '#070b14'],
     accent: '#8ee8c2',
@@ -177,11 +248,11 @@ const STORY_ENDINGS = {
     id: 'family',
     shortAr: '💛 دفء العائلة الأبدي',
     badgeAr: '🏆 النهاية الثالثة • مسار المحبة والامتنان',
-    titleAr: 'نهاية دفء العائلة الأبدي — قلب واحد في سماء باريس',
-    subtitleAr: 'اختارت يمنى أن تحمل محبة أهلها في كل خطوة، فحلّقت الفوانيس المضاعفة وتشكّل قلب مضيء من الدرونز فوق اللوفر.',
+    titleAr: 'نهاية دفء العائلة الأبدي — نجمة وهرم اللوفر الملكي',
+    subtitleAr: 'حملت يمنى محبة عائلتها في كل فصل من القصة، فحلّقت الفوانيس المضاعفة وتشكّلت نجمة وهرم اللوفر المضيئة بالدرونز في سماء باريس.',
     epilogueAr: '«مهما كبرتِ وعلت أحلامكِ، سيظل بيتكِ وعائلتكِ هم المرسى الأدفأ دائماً. كل عامٍ وأنتِ فرحة عصام وهبة ويوسف وإسلام وسلوى ومحمد وندى.»',
     palette: ['#2c131d', '#190e1c', '#0b0710'],
-    accent: '#ffadbf',
+    accent: '#ffd88a',
   },
 };
 
@@ -1435,17 +1506,19 @@ function bootstrap() {
   }
   proximityBtn.addEventListener('click', () => { if (activeInteractId) handleInteract(activeInteractId); });
 
-  // ==================== PC-STYLE INTERACTIVE CHOICE STORY ENGINE (4 CHAPTERS → 3 BRANCHING ENDINGS) ====================
+  // ==================== INTERCONNECTED 8-CHAPTER PC STORY ENGINE & STORY JOURNAL ====================
   const cinemaLetterbox = document.getElementById('cinema-letterbox');
   const storyConsequencePill = document.getElementById('story-consequence-pill');
   const storyConsequenceText = document.getElementById('story-consequence-text');
   const storyChoiceOverlay = document.getElementById('story-choice-overlay');
   const scChapterBadge = document.getElementById('sc-chapter-badge');
   const scPathIndicator = document.getElementById('sc-path-indicator');
+  const scLinkCallout = document.getElementById('sc-link-callout');
   const scPromptAr = document.getElementById('sc-prompt-ar');
   const scSubAr = document.getElementById('sc-sub-ar');
   const scChoicesGrid = document.getElementById('sc-choices-grid');
   const scSkipBtn = document.getElementById('sc-skip-btn');
+  const scJournalBtn = document.getElementById('sc-journal-btn');
 
   const grandFinaleOverlay = document.getElementById('grand-finale-overlay');
   const gfEndingTag = document.getElementById('gf-ending-tag');
@@ -1467,10 +1540,29 @@ function bootstrap() {
   try {
     const savedEndings = JSON.parse(window.localStorage.getItem(STORY_ENDINGS_KEY) || '[]');
     if (Array.isArray(savedEndings)) savedEndings.forEach((id) => { if (STORY_ENDINGS[id]) unlockedEndings.add(id); });
+    const savedCampaign = JSON.parse(window.localStorage.getItem(STORY_CAMPAIGN_KEY) || 'null');
+    if (Array.isArray(savedCampaign)) {
+      savedCampaign.forEach((entry, idx) => {
+        if (entry && STORY_CHAPTERS[idx]) {
+          const match = STORY_CHAPTERS[idx].choices.find((c) => c.id === entry.id);
+          if (match) storySelections[idx] = { chapterIdx: idx, chapterTitleAr: STORY_CHAPTERS[idx].badgeAr, ...match };
+        }
+      });
+    }
   } catch { /* ignore */ }
 
   const persistUnlockedEndings = () => {
     try { window.localStorage.setItem(STORY_ENDINGS_KEY, JSON.stringify(Array.from(unlockedEndings))); } catch { /* ignore */ }
+  };
+  const persistStoryCampaign = () => {
+    try {
+      window.localStorage.setItem(STORY_CAMPAIGN_KEY, JSON.stringify(storySelections.map((s) => (s ? { id: s.id } : null))));
+    } catch { /* ignore */ }
+  };
+
+  const getEarnedStoryRelic = () => {
+    const ch3 = storySelections[2];
+    return ch3 ? (STORY_RELICS[ch3.path] || STORY_RELICS.artist) : '';
   };
 
   const computeDominantEndingId = () => {
@@ -1493,10 +1585,115 @@ function bootstrap() {
 
   const getPathIndicatorLabel = () => {
     const answered = storySelections.filter(Boolean).length;
-    if (answered === 0) return 'مسار الرحلة: في انتظار قراركِ الأول';
+    if (answered === 0) return 'مسار الرحلة: في انتظار قراركِ الأول (0 / 8)';
     const dom = STORY_ENDINGS[computeDominantEndingId()];
     return `المسار الغالب (${answered}/${STORY_CHAPTERS.length}): ${dom.shortAr}`;
   };
+
+  const buildStoryLinkCallout = (chapterIdx) => {
+    if (chapterIdx <= 0) return '';
+    const prev = storySelections[chapterIdx - 1];
+    const ch1 = storySelections[0];
+    const relic = getEarnedStoryRelic();
+    if (chapterIdx === 1 && ch1) {
+      return `🔗 امتداداً لقراركِ في الفصل 1 («${ch1.titleAr}»)، تتتبّعين الآن أول خيط فني داخل منزل باريس المفتوح.`;
+    }
+    if (chapterIdx === 2 && prev) {
+      return `🔗 صفحة الاسكتش التي كشفتِ سرّها في منزل باريس («${prev.titleAr}») قادتكِ مباشرة إلى شرطة باريس لاستلام أداة اللوفر.`;
+    }
+    if (chapterIdx === 3) {
+      return relic
+        ? `🔗 تحملين الآن أداة الفصل 3 (${relic}) أمام نافورات اللوفر الحية، وهي المفتاح الرمزي لبوابة الهرم الزجاجي.`
+        : '🔗 خيوط الشانزليزيه ومنزل باريس وشرطة باريس تتجمع الآن أمام نافورات اللوفر الحية والهرم الزجاجي.';
+    }
+    if (chapterIdx === 4 && prev) {
+      return `🔗 بعد أمنيتكِ عند نافورات اللوفر («${prev.titleAr}»)، انفتحت لكِ القاعة الكبرى لتكشف الدليل الثاني في المرسم.`;
+    }
+    if (chapterIdx === 5 && prev) {
+      return `🔗 توقيعكِ على جدار اللوفر («${prev.titleAr}») يرافقكِ الآن في أهم مواجهة بالمتحف أمام لوحة تالتة ثانوي والفنون الجميلة.`;
+    }
+    if (chapterIdx === 6 && prev) {
+      return `🔗 قراركِ الصادق أمام لوحة تالتة ثانوي («${prev.titleAr}») يفتح الآن سر اللوحة الضائعة داخل صندوق العائلة السحابي.`;
+    }
+    if (chapterIdx === 7) {
+      const doneCnt = storySelections.slice(0, 7).filter(Boolean).length;
+      return relic
+        ? `🔗 تجمّعت كل قراراتكِ (${doneCnt} فصول سابقة) مع أداتكِ (${relic}) تحت القبة الملكية لتحديد نهاية رحلتكِ الآن.`
+        : `🔗 تجمّعت كل محطات باريس والمتحف (${doneCnt} فصول مكتملة) أمام تورتة الـ 19 لحسم النهاية السينمائية.`;
+    }
+    if (prev) return `🔗 امتداداً لاختياركِ في الفصل ${chapterIdx} («${prev.titleAr}»)، تتواصل فصول الحكاية هنا.`;
+    return `🔗 ${STORY_CHAPTERS[chapterIdx].linkSummaryAr}`;
+  };
+
+  const syncStoryUiCounters = () => {
+    const answered = storySelections.filter(Boolean).length;
+    const nextIdx = storySelections.findIndex((s) => !s);
+    const sqBtn = document.getElementById('story-quick-btn');
+    if (sqBtn) {
+      sqBtn.textContent = nextIdx >= 0 ? `📖 تابع القصة (${nextIdx + 1}/${STORY_CHAPTERS.length})` : '🏆 عرض نهاية القصة';
+    }
+    const gjBtn = document.getElementById('gt-journal-btn');
+    if (gjBtn) gjBtn.textContent = `🗂️ سجل فصول القصة وخريطة الترابط (${answered} / ${STORY_CHAPTERS.length})`;
+  };
+
+  const renderStoryJournal = () => {
+    const answered = storySelections.filter(Boolean).length;
+    const nextIdx = storySelections.findIndex((s) => !s);
+    const relic = getEarnedStoryRelic();
+    const dom = STORY_ENDINGS[computeDominantEndingId()];
+
+    const progEl = document.getElementById('sj-progress-pill');
+    const relicEl = document.getElementById('sj-relic-pill');
+    const pathEl = document.getElementById('sj-path-pill');
+    if (progEl) progEl.textContent = `الفصول المكتملة: ${answered} / ${STORY_CHAPTERS.length}`;
+    if (relicEl) {
+      relicEl.textContent = relic ? `✦ أداة القصة المكتسبة: ${relic}` : '🔑 أداة القصة: تُكتسب في الفصل 3 (شرطة باريس)';
+      relicEl.classList.toggle('found', Boolean(relic));
+    }
+    if (pathEl) pathEl.textContent = answered > 0 ? `المسار الغالب: ${dom.shortAr}` : 'المسار الحالي: لم يبدأ بعد';
+
+    const timeline = document.getElementById('sj-timeline');
+    if (timeline) {
+      timeline.replaceChildren(...STORY_CHAPTERS.map((ch, idx) => {
+        const picked = storySelections[idx];
+        const isNext = idx === nextIdx;
+        const btn = el('button', `sj-node${picked ? ' done' : isNext ? ' next-up' : ''}`);
+        btn.type = 'button';
+        const head = el('div', 'sj-node-head');
+        head.append(
+          el('span', '', `الفصل ${idx + 1} • ${ch.zoneShortAr}`),
+          el('span', '', picked ? '✓ مكتمل' : isNext ? '✦ التالي الآن' : '○ في الانتظار')
+        );
+        btn.append(
+          head,
+          el('strong', 'sj-node-title', ch.badgeAr.replace(/^📖\s*/, '')),
+          el('span', 'sj-node-link', ch.linkSummaryAr),
+          el('span', 'sj-node-choice', picked ? `قراركِ: ${picked.icon} ${picked.titleAr}` : 'اضغطي للانتقال للمكان وفتح مشهد القرار السينمائي ←')
+        );
+        btn.addEventListener('click', () => {
+          closeModal('story-journal-modal');
+          openStoryChoice(idx, true);
+        });
+        return btn;
+      }));
+    }
+
+    const strip = document.getElementById('sj-endings-strip');
+    if (strip) {
+      strip.replaceChildren(...Object.values(STORY_ENDINGS).map((end) => {
+        const done = unlockedEndings.has(end.id);
+        return el('span', `seal-chip${done ? ' found' : ''}`, `${done ? '✓' : '○'} ${end.shortAr}`);
+      }));
+    }
+
+    const contBtn = document.getElementById('sj-continue-btn');
+    if (contBtn) {
+      contBtn.textContent = nextIdx >= 0
+        ? `📖 الانتقال إلى الفصل ${nextIdx + 1}: ${STORY_CHAPTERS[nextIdx].zoneShortAr} ✦`
+        : '🎬 تشغيل العرض الختامي ومشاهدة النهاية ✦';
+    }
+  };
+  syncStoryUiCounters();
 
   const showConsequenceBanner = (msg) => {
     if (!storyConsequencePill || !storyConsequenceText) return;
@@ -1545,6 +1742,11 @@ function bootstrap() {
     if (cinemaLetterbox) cinemaLetterbox.classList.add('active');
     scChapterBadge.textContent = ch.badgeAr;
     scPathIndicator.textContent = getPathIndicatorLabel();
+    const linkTxt = buildStoryLinkCallout(chapterIdx);
+    if (scLinkCallout) {
+      scLinkCallout.textContent = linkTxt;
+      scLinkCallout.classList.toggle('panel-hidden', !linkTxt);
+    }
     scPromptAr.textContent = ch.promptAr;
     scSubAr.textContent = ch.subAr;
 
@@ -1574,12 +1776,16 @@ function bootstrap() {
       chapterTitleAr: STORY_CHAPTERS[chapterIdx].badgeAr,
       ...choiceObj,
     };
+    persistStoryCampaign();
+    syncStoryUiCounters();
     audio.choiceConfirm();
     const isFinalChapter = chapterIdx === STORY_CHAPTERS.length - 1;
+    const relicMsg = chapterIdx === 2 ? ` • حصلتِ على ${STORY_RELICS[choiceObj.path]}` : '';
+    const nextCh = STORY_CHAPTERS[chapterIdx + 1];
     showConsequenceBanner(
       isFinalChapter
-        ? `سيؤثر هذا الاختيار في نهاية رحلتكِ — جاري إطلاق العرض الختامي (${STORY_ENDINGS[computeDominantEndingId()].shortAr})`
-        : `سيؤثر هذا الاختيار في نهاية رحلتكِ • اخترتِ: ${choiceObj.titleAr}`
+        ? `اكتملت فصول الحكاية الـ 8 — جاري إطلاق العرض الختامي (${STORY_ENDINGS[computeDominantEndingId()].shortAr})`
+        : `سيؤثر هذا الاختيار في الفصول القادمة والنهاية${relicMsg} • الوجهة التالية: ${nextCh.zoneShortAr}`
     );
 
     if (isFinalChapter) {
@@ -1591,6 +1797,31 @@ function bootstrap() {
   };
 
   if (scSkipBtn) scSkipBtn.addEventListener('click', () => closeStoryChoiceOverlay(true));
+  if (scJournalBtn) scJournalBtn.addEventListener('click', () => { closeStoryChoiceOverlay(true); renderStoryJournal(); openModal('story-journal-modal'); });
+
+  const sjContinueBtn = document.getElementById('sj-continue-btn');
+  if (sjContinueBtn) {
+    sjContinueBtn.addEventListener('click', () => {
+      closeModal('story-journal-modal');
+      const nextIdx = storySelections.findIndex((s) => !s);
+      if (nextIdx >= 0) openStoryChoice(nextIdx, true);
+      else startGrandFinaleExperience();
+    });
+  }
+  const resetFullStoryCampaign = () => {
+    for (let i = 0; i < storySelections.length; i++) storySelections[i] = null;
+    autoTriggeredChapters.clear();
+    persistStoryCampaign();
+    syncStoryUiCounters();
+  };
+  const sjResetBtn = document.getElementById('sj-reset-btn');
+  if (sjResetBtn) {
+    sjResetBtn.addEventListener('click', () => {
+      resetFullStoryCampaign();
+      closeModal('story-journal-modal');
+      openStoryChoice(0, true);
+    });
+  }
 
   window.addEventListener('keydown', (e) => {
     if (activeChoiceChapterIdx < 0 || !storyChoiceOverlay.classList.contains('open')) return;
@@ -1604,7 +1835,7 @@ function bootstrap() {
   function maybeTriggerChapterAtWaypoint(wpIdx) {
     if (world.portalPaused || world.orientationPaused || world.drivingBmw || world.ridingTrain || world.grandFinale.active) return;
     if (document.querySelector('.museum-modal.open')) return;
-    // Auto-trigger interactive choice cutscenes at Stations 5 (Waterfalls), 9 (Thanaweya Gallery), and 12 (Cake Rotunda) once!
+    // Seamlessly auto-trigger Chapters 2..8 across EVERY Paris & Louvre landmark once on first arrival!
     const chIdx = STORY_CHAPTERS.findIndex((c, i) => i > 0 && c.wpIdx === wpIdx);
     if (chIdx > 0 && !autoTriggeredChapters.has(chIdx) && !storySelections[chIdx]) {
       window.setTimeout(() => {
@@ -1643,7 +1874,7 @@ function bootstrap() {
       }));
     } else {
       const card = el('div', 'em-recap-item');
-      card.append(el('strong', '', '✨ عرض ختامي مباشر'), el('span', '', 'يمكنكِ خوض اختيارات القصة الأربعة لاكتشاف النهايات الثلاث كلها.'));
+      card.append(el('strong', '', '✨ عرض ختامي مباشر'), el('span', '', 'يمكنكِ خوض فصول القصة الثمانية المترابطة من «سجل القصة» لاكتشاف النهايات الثلاث كلها.'));
       recapHost.replaceChildren(card);
     }
 
@@ -1726,8 +1957,7 @@ function bootstrap() {
   const emResetBtn = document.getElementById('em-reset-story-btn');
   if (emResetBtn) {
     emResetBtn.addEventListener('click', () => {
-      for (let i = 0; i < storySelections.length; i++) storySelections[i] = null;
-      autoTriggeredChapters.clear();
+      resetFullStoryCampaign();
       closeModal('ending-modal');
       openStoryChoice(0, true);
     });
@@ -1920,13 +2150,23 @@ function bootstrap() {
   if (gtStoryChoiceBtn) gtStoryChoiceBtn.addEventListener('click', openNextStoryChoiceOrEnding);
   const storyQuickBtn = document.getElementById('story-quick-btn');
   if (storyQuickBtn) storyQuickBtn.addEventListener('click', openNextStoryChoiceOrEnding);
+  const openStoryJournalModal = () => {
+    toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
+    renderStoryJournal();
+    audio.chime();
+    openModal('story-journal-modal');
+  };
+  const gtJournalBtn = document.getElementById('gt-journal-btn');
+  if (gtJournalBtn) gtJournalBtn.addEventListener('click', openStoryJournalModal);
+  const storyJournalQuickBtn = document.getElementById('story-journal-quick-btn');
+  if (storyJournalQuickBtn) storyJournalQuickBtn.addEventListener('click', openStoryJournalModal);
   const gtDronesBtn = document.getElementById('gt-drones-btn');
   if (gtDronesBtn) {
     gtDronesBtn.addEventListener('click', () => {
       toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
       world.focusLouvreDroneShow(-1);
       audio.sparkleChime();
-      showToast('🌌 انظر للسماء فوق متحف اللوفر: عرض الدرونز الـ 3D المضيئة يتشكّل بين 19 والقلب ولوحة الألوان واسم YOMNA.', 6400);
+      showToast('🌌 انظر للسماء فوق متحف اللوفر: عرض الدرونز الـ 3D المضيئة يتشكّل بين 19 ونجمة اللوفر وباليت الفن واسم YOMNA.', 6400);
     });
   }
   const gtFinaleBtn = document.getElementById('gt-finale-btn');
@@ -1969,8 +2209,8 @@ function bootstrap() {
     gtAmbienceBtn.addEventListener('click', () => {
       const on = audio.toggleAmbience();
       gtAmbienceBtn.setAttribute('aria-pressed', String(on));
-      gtAmbienceBtn.textContent = on ? '🎧 صوت الشلالات ومحرك BMW الحي: مفعّل' : '🔇 صوت الشلالات ومحرك BMW الحي: متوقف';
-      showToast(on ? '🎧 تم تفعيل صوت الشلالات المتدفقة ومحرك BMW التفاعلي.' : '🔇 تم كتم الأصوات المحيطة للشلالات والمحرك.', 3200);
+      gtAmbienceBtn.textContent = on ? '🎧 صوت النافورات الحية ومحرك BMW: مفعّل' : '🔇 صوت النافورات الحية ومحرك BMW: متوقف';
+      showToast(on ? '🎧 تم تفعيل صوت نافورات اللوفر الحية ومحرك BMW التفاعلي.' : '🔇 تم كتم الأصوات المحيطة للنافورات والمحرك.', 3200);
     });
   }
   const gtTrainTopBtn = document.getElementById('gt-train-top-btn');

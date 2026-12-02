@@ -76,8 +76,9 @@ import {
   createTrainLiveryTexture,
   createCakeScrollTexture,
   createFlowingWaterfallTexture,
+  createRealisticWaterRipplesTexture,
   createComfortJarLabelTexture,
-} from './louvre-assets.js?v=32';
+} from './louvre-assets.js?v=33';
 
 export const BMW_PAINTS = [
   { id: 'sapphire', labelAr: 'أزرق ياقوتي BMW', hex: 0x0b3b78 },
@@ -2329,15 +2330,16 @@ export class LouvreParisWorld3D {
     ], 34);
     for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; pts19.push([Math.cos(a) * 18, Math.sin(a) * 12, -1]); }
 
-    // Formation 1: Beating Rose-Gold Heart (Family Ending signature)
-    const ptsHeart = [];
-    for (let i = 0; i < 240; i++) {
-      const a = (i / 240) * Math.PI * 2;
-      const hx = 16 * Math.pow(Math.sin(a), 3) * 0.92;
-      const hy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * 0.92;
-      ptsHeart.push([hx, hy + 1.5, Math.sin(a * 2) * 1.4]);
+    // Formation 1: Royal Louvre Glass Pyramid & 8-Point Golden Star (Family & Paris Emblem — NO Heart!)
+    const ptsLouvreStar = sampleSegs([
+      [-15, -7, 15, -7], [-15, -7, 0, 8], [15, -7, 0, 8], // Grand Louvre Pyramid silhouette
+      [-9, -7, 0, 8], [9, -7, 0, 8], [-7.5, 0.5, 7.5, 0.5], // Architectural glass ribs
+      [0, 14.5, 0, 8.5], [-4.2, 11.5, 4.2, 11.5], [-2.8, 13.8, 2.8, 9.2], [-2.8, 9.2, 2.8, 13.8], // Royal 8-point Star above apex
+    ], 24);
+    for (let i = 0; i < 56; i++) {
+      const a = (i / 56) * Math.PI * 2;
+      ptsLouvreStar.push([Math.cos(a) * 19, Math.sin(a) * 12.5 + 1.5, -1.5]);
     }
-    for (let i = 0; i < 80; i++) { const a = (i / 80) * Math.PI * 2; ptsHeart.push([Math.cos(a) * 20, Math.sin(a) * 14, -2]); }
 
     // Formation 2: Artist Palette & Paintbrush (Fine Arts Ending signature)
     const ptsPalette = [];
@@ -2363,7 +2365,7 @@ export class LouvreParisWorld3D {
 
     this.droneShowTargets = [
       { pos: makeFormation(pts19), colA: new THREE.Color(0xffe28a), colB: new THREE.Color(0x78d2ff), labelAr: 'رقم 19 المضيء' },
-      { pos: makeFormation(ptsHeart), colA: new THREE.Color(0xff7ca8), colB: new THREE.Color(0xffe094), labelAr: 'قلب العائلة الذهبي' },
+      { pos: makeFormation(ptsLouvreStar), colA: new THREE.Color(0xffe796), colB: new THREE.Color(0x88e6ff), labelAr: 'هرم ونجمة متحف اللوفر الملكية' },
       { pos: makeFormation(ptsPalette), colA: new THREE.Color(0xd29bff), colB: new THREE.Color(0xffd26b), labelAr: 'باليت كلية الفنون الجميلة' },
       { pos: makeFormation(ptsYomna), colA: new THREE.Color(0xfff4c8), colB: new THREE.Color(0x7cf0c8), labelAr: 'اسم YOMNA في سماء باريس' },
     ];
@@ -2517,110 +2519,165 @@ export class LouvreParisWorld3D {
     const plazaRunner = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 38), this.mats.runnerOverlay);
     plazaRunner.rotation.x = -Math.PI / 2; plazaRunner.position.set(0, 0.045, 13); this.plazaBridgeGroup.add(plazaRunner);
 
-    // ---- REALISTIC 3-TIER FLOWING PARISIAN WATERFALLS & ANIMATED FOUNTAIN BASINS (FLANKING LOUVRE PYRAMID!) ----
+    // ---- REALISTIC LIVING PARISIAN MONUMENTAL JET FOUNTAINS (FLANKING LOUVRE PYRAMID — REAL WATER JETS, ARCS & RIPPLES!) ----
     this.waterfallTex = createFlowingWaterfallTexture();
-    const waterfallMat = new THREE.MeshPhysicalMaterial({
+    this.fountainPoolTex = createRealisticWaterRipplesTexture();
+    const fountainJetMat = new THREE.MeshPhysicalMaterial({
       map: this.waterfallTex,
-      color: 0xbef0ff,
-      emissive: 0x3289b5,
-      emissiveIntensity: 0.48,
-      roughness: 0.05,
-      metalness: 0.12,
+      color: 0xdff7ff,
+      emissive: 0x3b8bb8,
+      emissiveIntensity: 0.36,
+      roughness: 0.04,
+      metalness: 0.08,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.84,
       clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const bronzeSpoutMat = new THREE.MeshStandardMaterial({ color: 0x3b352a, metalness: 0.85, roughness: 0.3 });
+    const fountainSurfaceMat = new THREE.MeshPhysicalMaterial({
+      map: this.fountainPoolTex,
+      color: 0x9de6ff,
+      emissive: 0x0f3b54,
+      emissiveIntensity: 0.28,
+      roughness: 0.05,
+      metalness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const poolFloorMat = new THREE.MeshStandardMaterial({ color: 0x0c2c3d, roughness: 0.65, metalness: 0.1 });
+    const bronzeNozzleMat = new THREE.MeshStandardMaterial({ color: 0x453b2b, metalness: 0.88, roughness: 0.24 });
+    this.fountainJetPlumes = [];
 
     [-10.2, 10.2].forEach((px) => {
-      const sign = Math.sign(px);
       const pool = new THREE.Group(); pool.position.set(px, 0, 9.4);
-      const basin = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.44, 12.0), this.mats.marble); basin.position.y = 0.22;
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.1, 12.2), this.mats.limestoneTrim); rim.position.y = 0.46;
-      const water = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 11.4), this.mats.waterPool); water.rotation.x = -Math.PI / 2; water.position.y = 0.43;
-      pool.add(basin, rim, water);
 
-      // Majestic 3-Tier Parisian Stone Cascade Wall (4.6m tall!) Pouring Living Luminous Water Inward Into Basin!
-      const wallX = sign * 2.25;
-      const backPillar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 4.5, 9.2), this.mats.limestone);
-      backPillar.position.set(wallX, 2.25, 0);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.24, 9.6), this.mats.limestoneTrim);
-      cap.position.set(wallX, 4.6, 0);
-      const tier2 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 8.6), this.mats.marble);
-      tier2.position.set(wallX - sign * 0.55, 2.95, 0);
-      const tier1 = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.24, 8.2), this.mats.marble);
-      tier1.position.set(wallX - sign * 1.05, 1.65, 0);
-      pool.add(backPillar, cap, tier2, tier1);
+      // Sculpted Classical Marble Reflecting Basin w/ Deep Submerged Stone Bed & Living Rippling Water Surface
+      const basinWall = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.5, 11.8), this.mats.marble); basinWall.position.y = 0.25;
+      const basinRim = new THREE.Mesh(new THREE.BoxGeometry(7.1, 0.12, 12.1), this.mats.limestoneTrim); basinRim.position.y = 0.52;
+      const submergedBed = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 11.2), poolFloorMat);
+      submergedBed.rotation.x = -Math.PI / 2; submergedBed.position.y = 0.32;
+      const waterSurface = new THREE.Mesh(new THREE.PlaneGeometry(6.3, 11.3), fountainSurfaceMat);
+      waterSurface.rotation.x = -Math.PI / 2; waterSurface.position.y = 0.47; waterSurface.userData.dynamic = true;
+      pool.add(basinWall, basinRim, submergedBed, waterSurface);
 
-      // 3 Bronze Decorative Cascade Spouts per Waterfall
-      [-2.8, 0, 2.8].forEach((sz) => {
-        const spout = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.26, 0.44), bronzeSpoutMat);
-        spout.position.set(wallX - sign * 0.72, 4.05, sz);
-        pool.add(spout);
+      // Classical 2-Tier Sculpted Parisian Centerpiece Pedestal (Place de la Concorde / Louvre Cour Napoléon Style)
+      const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.42, 0.45, 16), this.mats.marble);
+      basePlinth.position.y = 0.65;
+      const lowerBowl = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 0.65, 0.34, 20), this.mats.limestone);
+      lowerBowl.position.y = 1.24;
+      const bowlWater1 = new THREE.Mesh(new THREE.CircleGeometry(1.38, 20), fountainSurfaceMat);
+      bowlWater1.rotation.x = -Math.PI / 2; bowlWater1.position.y = 1.42;
+      const midShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.05, 14), this.mats.marble);
+      midShaft.position.y = 1.88;
+      const upperBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.34, 0.26, 18), this.mats.limestoneTrim);
+      upperBowl.position.y = 2.42;
+      const finialNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.22, 0.48, 12), bronzeNozzleMat);
+      finialNozzle.position.y = 2.74;
+      pool.add(basePlinth, lowerBowl, bowlWater1, midShaft, upperBowl, finialNozzle);
+
+      // 1. Tall Bubbling Central Vertical Water Geyser Plume (soars to y = 5.45m!)
+      const geyserGeo = new THREE.CylinderGeometry(0.24, 0.085, 2.65, 14, 1, true);
+      const geyserMesh = new THREE.Mesh(geyserGeo, fountainJetMat);
+      geyserMesh.position.y = 4.18; geyserMesh.userData.dynamic = true;
+      const geyserCrown = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xf4fcff, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false }));
+      geyserCrown.scale.set(1.4, 1.8, 1); geyserCrown.position.y = 5.35; geyserCrown.userData.dynamic = true;
+      pool.add(geyserMesh, geyserCrown);
+      this.fountainJetPlumes.push({ mesh: geyserMesh, crown: geyserCrown, phase: px > 0 ? 1.4 : 0 });
+
+      // 2. 8 Graceful 3D Parabolic Water Arcs Shooting Outward from Upper Bowl Into Basin!
+      for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2;
+        const cosA = Math.cos(ang), sinA = Math.sin(ang);
+        const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.16, 8), bronzeNozzleMat);
+        nozzle.position.set(cosA * 0.72, 2.52, sinA * 0.72);
+        nozzle.rotation.z = -cosA * 0.55; nozzle.rotation.x = sinA * 0.55;
+        pool.add(nozzle);
+
+        const curve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(cosA * 0.72, 2.56, sinA * 0.72),
+          new THREE.Vector3(cosA * 1.65, 3.68, sinA * 1.65),
+          new THREE.Vector3(cosA * 2.52, 0.48, sinA * 2.52)
+        );
+        const arcTube = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.048, 7, false), fountainJetMat);
+        arcTube.userData.dynamic = true;
+        pool.add(arcTube);
+
+        // White Splash Foam Ring right where every parabolic arc strikes the basin water!
+        if (k % 2 === 0) {
+          const ring = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.28, 18), new THREE.MeshBasicMaterial({ color: 0xecfbff, transparent: true, opacity: 0.62, side: THREE.DoubleSide }));
+          ring.rotation.x = -Math.PI / 2; ring.position.set(cosA * 2.52, 0.482, sinA * 2.52); ring.userData.dynamic = true;
+          pool.add(ring);
+          this.fountainRings.push({ mesh: ring, phase: k * 0.42 + (px > 0 ? 0.5 : 0) });
+        }
+      }
+
+      // 3. 4 Long Dramatic North/South Basin Rim Arching Jets Firing Inward Toward the Center Pedestal!
+      [
+        [0, -4.4, 0, -1.35],
+        [0, 4.4, 0, 1.35],
+        [-2.2, -3.5, -0.95, -0.95],
+        [2.2, 3.5, 0.95, 0.95],
+      ].forEach(([sx, sz, ex, ez], idx) => {
+        const rimNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.24, 8), bronzeNozzleMat);
+        rimNozzle.position.set(sx, 0.56, sz);
+        pool.add(rimNozzle);
+        const arc = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(sx, 0.62, sz),
+          new THREE.Vector3((sx + ex) * 0.5, 3.35, (sz + ez) * 0.5),
+          new THREE.Vector3(ex, 0.48, ez)
+        );
+        const jet = new THREE.Mesh(new THREE.TubeGeometry(arc, 14, 0.052, 7, false), fountainJetMat);
+        jet.userData.dynamic = true;
+        pool.add(jet);
+
+        const impactRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.34, 18), new THREE.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0.56, side: THREE.DoubleSide }));
+        impactRing.rotation.x = -Math.PI / 2; impactRing.position.set(ex, 0.484, ez); impactRing.userData.dynamic = true;
+        pool.add(impactRing);
+        this.fountainRings.push({ mesh: impactRing, phase: idx * 0.55 + 0.3 });
       });
 
-      // Flowing Curved Multi-Tier Water Curtains (Upper, Middle & Lower Sheets Scrolling Continuously!)
-      const makeSheet = (w, h, xPos, yPos, tiltZ) => {
-        const sh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), waterfallMat);
-        sh.position.set(xPos, yPos, 0);
-        sh.rotation.y = sign > 0 ? -Math.PI / 2 : Math.PI / 2;
-        sh.rotation.z = tiltZ;
-        sh.userData.dynamic = true;
-        pool.add(sh);
-      };
-      makeSheet(8.2, 1.38, wallX - sign * 0.85, 3.56, sign * 0.14);
-      makeSheet(8.2, 1.42, wallX - sign * 1.48, 2.28, sign * 0.16);
-      makeSheet(8.0, 1.26, wallX - sign * 2.02, 1.04, sign * 0.15);
+      // Soft Luminous Underwater Fountain Uplight Halo (Parisian nighttime fountain brilliance!)
+      const underGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x8ae4ff, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, depthWrite: false }));
+      underGlow.scale.set(5.4, 4.2, 1); underGlow.position.set(0, 2.2, 0);
+      pool.add(underGlow);
 
-      // Underwater Aqua Glow Strip along the waterfall splash basin for nighttime brilliance!
-      const aquaGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0x76dcff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }));
-      aquaGlow.scale.set(5.2, 3.6, 1);
-      aquaGlow.position.set(wallX - sign * 1.75, 1.4, 0);
-      pool.add(aquaGlow);
-
-      // Luminous Splash Foam Bar at the Bottom Impact Line + Expanding Concentric Water Ripples
-      const foamLine = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.95, 7.6),
-        new THREE.MeshBasicMaterial({ map: this.waterfallTex, color: 0xf4fcff, transparent: true, opacity: 0.72, depthWrite: false })
-      );
-      foamLine.rotation.x = -Math.PI / 2;
-      foamLine.position.set(wallX - sign * 2.15, 0.448, 0);
-      foamLine.userData.dynamic = true;
-      pool.add(foamLine);
-
-      for (let r = 0; r < 3; r++) {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.34, 20), new THREE.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
-        ring.rotation.x = -Math.PI / 2; ring.position.set(wallX - sign * 2.15, 0.455, -2.5 + r * 2.5); ring.userData.dynamic = true;
-        pool.add(ring); this.fountainRings.push({ mesh: ring, phase: r * 1.4 + (px > 0 ? 0.6 : 0) });
-      }
-      this.boxColliders.push({ minX: px - 3.6, maxX: px + 3.6, minZ: 3.2, maxZ: 15.6 });
+      this.boxColliders.push({ minX: px - 3.6, maxX: px + 3.6, minZ: 3.3, maxZ: 15.5 });
       this.plazaBridgeGroup.add(pool);
     });
 
-    // Real Falling Waterfall Droplets & Rising Mist Spray (1 Draw Call across BOTH Waterfalls!)
-    const mCount = this.isMobile ? 130 : 220;
+    // Real Ballistic Fountain Water Droplets & Rising Mist Spray (1 Draw Call across BOTH Fountains!)
+    const mCount = this.isMobile ? 160 : 260;
     const mPos = new Float32Array(mCount * 3);
     for (let i = 0; i < mCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const isMist = i % 3 === 0;
-      const baseX = side * 10.2 + (side > 0 ? 0.15 : -0.15) + (Math.random() - 0.5) * 0.9;
-      const baseZ = 9.4 + (Math.random() - 0.5) * 7.2;
-      const y = isMist ? 0.48 + Math.random() * 0.9 : 0.5 + Math.random() * 3.1;
-      mPos[i * 3] = baseX; mPos[i * 3 + 1] = y; mPos[i * 3 + 2] = baseZ;
+      const ang = Math.random() * Math.PI * 2;
+      const isCentral = i % 2 === 0;
+      const cx = side * 10.2, cz = 9.4;
+      const rSpd = isCentral ? (0.45 + Math.random() * 1.15) : (1.2 + Math.random() * 1.25);
+      const y0 = isCentral ? 2.75 : 2.52;
+      const vy0 = isCentral ? (4.4 + Math.random() * 2.2) : (2.6 + Math.random() * 1.4);
+      const tSim = Math.random() * 1.1;
+      const x = cx + Math.cos(ang) * rSpd * tSim;
+      const z = cz + Math.sin(ang) * rSpd * tSim;
+      const y = Math.max(0.48, y0 + vy0 * tSim - 0.5 * 6.8 * tSim * tSim);
+      mPos[i * 3] = x; mPos[i * 3 + 1] = y; mPos[i * 3 + 2] = z;
       this.waterfallMistData.push({
-        side, isMist,
-        x: baseX, y, z: baseZ,
-        vy: isMist ? (0.45 + Math.random() * 0.55) : -(2.4 + Math.random() * 2.2),
-        vx: -side * (isMist ? 0.25 + Math.random() * 0.35 : 0.3 + Math.random() * 0.4),
-        life: Math.random(),
+        side, isCentral, cx, cz,
+        x, y, z,
+        vx: Math.cos(ang) * rSpd,
+        vz: Math.sin(ang) * rSpd,
+        vy: vy0 - 6.8 * tSim,
       });
     }
     const mGeo = new THREE.BufferGeometry();
     mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
     this.waterfallMistPoints = new THREE.Points(
       mGeo,
-      new THREE.PointsMaterial({ size: 0.52, map: this.glowTex, color: 0xeaf8ff, transparent: true, opacity: 0.68, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.PointsMaterial({ size: 0.36, map: this.glowTex, color: 0xf0fcff, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     this.waterfallMistPoints.userData.dynamic = true;
     this.plazaBridgeGroup.add(this.waterfallMistPoints);
@@ -3950,7 +4007,7 @@ export class LouvreParisWorld3D {
         this.rocketBurstPoints.geometry.attributes.color.needsUpdate = true;
       }
 
-      // 3D Morphing Aerial Drone Light Show above Musée du Louvre (19 -> Heart -> Artist Palette -> YOMNA!)
+      // 3D Morphing Aerial Drone Light Show above Musée du Louvre (19 -> Louvre Star -> Artist Palette -> YOMNA!)
       if (this.droneShowPoints && this.droneShowTargets.length) {
         if (this.droneShowLockedFormation < 0) {
           this.droneShowTimer += dt;
@@ -3978,31 +4035,42 @@ export class LouvreParisWorld3D {
       }
     }
 
-    // Photorealistic Flowing Waterfalls & Rising Mist Spray (runs whenever Louvre Plaza is visible!)
+    // Photorealistic Living Parisian Jet Fountains: Scrolling Water Arcs, Rippling Pool Surface & Ballistic Spray Droplets!
     if (this.plazaBridgeGroup.visible) {
-      if (this.waterfallTex) this.waterfallTex.offset.y = (this.waterfallTex.offset.y + dt * 1.55) % 1;
+      if (this.waterfallTex) {
+        this.waterfallTex.offset.x = (this.waterfallTex.offset.x - dt * 2.2) % 1;
+        this.waterfallTex.offset.y = (this.waterfallTex.offset.y - dt * 2.0) % 1;
+      }
+      if (this.fountainPoolTex) {
+        this.fountainPoolTex.offset.x = (this.fountainPoolTex.offset.x + dt * 0.075) % 1;
+        this.fountainPoolTex.offset.y = (this.fountainPoolTex.offset.y + dt * 0.052) % 1;
+      }
+      if (this.fountainJetPlumes) {
+        for (let i = 0; i < this.fountainJetPlumes.length; i++) {
+          const pl = this.fountainJetPlumes[i];
+          const surge = 0.94 + Math.sin(t * 7.4 + pl.phase) * 0.08 + Math.sin(t * 13.1 + pl.phase) * 0.04;
+          pl.mesh.scale.set(0.95 + (surge - 0.94) * 0.4, surge, 0.95 + (surge - 0.94) * 0.4);
+          pl.crown.position.y = 5.25 + (surge - 1.0) * 1.4;
+          pl.crown.material.opacity = 0.68 + Math.sin(t * 8.2 + pl.phase) * 0.16;
+        }
+      }
       if (this.waterfallMistPoints && this.waterfallMistData.length) {
         const arr = this.waterfallMistPoints.geometry.attributes.position.array;
         for (let i = 0; i < this.waterfallMistData.length; i++) {
           const p = this.waterfallMistData[i];
-          if (p.isMist) {
-            p.y += p.vy * dt;
-            p.x += p.vx * dt;
-            if (p.y > 1.75) {
-              p.y = 0.46;
-              p.x = p.side * 10.2 + (p.side > 0 ? 0.1 : -0.1) + (Math.random() - 0.5) * 0.6;
-              p.z = 9.4 + (Math.random() - 0.5) * 7.2;
-            }
-          } else {
-            p.vy -= 5.4 * dt;
-            p.y += p.vy * dt;
-            p.x += p.vx * dt;
-            if (p.y < 0.45) {
-              p.y = 3.25 + Math.random() * 0.25;
-              p.x = p.side * 10.2 + (p.side > 0 ? 1.4 : -1.4) + (Math.random() - 0.5) * 0.35;
-              p.z = 9.4 + (Math.random() - 0.5) * 7.2;
-              p.vy = -(1.4 + Math.random() * 1.2);
-            }
+          p.vy -= 6.8 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+          if (p.y < 0.46) {
+            const ang = Math.random() * Math.PI * 2;
+            const rSpd = p.isCentral ? (0.45 + Math.random() * 1.15) : (1.15 + Math.random() * 1.35);
+            p.x = p.cx + Math.cos(ang) * (p.isCentral ? 0.14 : 0.72);
+            p.z = p.cz + Math.sin(ang) * (p.isCentral ? 0.14 : 0.72);
+            p.y = p.isCentral ? 2.75 : 2.52;
+            p.vx = Math.cos(ang) * rSpd;
+            p.vz = Math.sin(ang) * rSpd;
+            p.vy = p.isCentral ? (4.4 + Math.random() * 2.2) : (2.6 + Math.random() * 1.4);
           }
           arr[i * 3] = p.x; arr[i * 3 + 1] = p.y; arr[i * 3 + 2] = p.z;
         }
@@ -4042,11 +4110,11 @@ export class LouvreParisWorld3D {
       const inPlaza = a.z >= -4 && a.z <= 28;
       const inHall = a.z < -6 && a.z > -81;
       if (inPlaza) {
-        // Elevated symmetrical Cour Napoléon vista framing BOTH 3-tier glowing waterfalls + Louvre Glass Pyramid above the choice cards!
-        const cx = Math.sin(this.storyChoiceCam.orbitAngle) * 3.6;
-        const cz = 22.8 + Math.cos(this.storyChoiceCam.orbitAngle) * 1.4;
-        this.camera.position.lerp(_TMP_V1.set(cx, 5.4, cz), 1 - Math.exp(-3.4 * dt));
-        this._tmpLook.set(0, 1.4, 7.2);
+        // Elevated symmetrical Cour Napoléon vista framing BOTH living Parisian Jet Fountains + Louvre Glass Pyramid above the choice cards!
+        const cx = Math.sin(this.storyChoiceCam.orbitAngle) * 3.4;
+        const cz = 23.2 + Math.cos(this.storyChoiceCam.orbitAngle) * 1.2;
+        this.camera.position.lerp(_TMP_V1.set(cx, 5.2, cz), 1 - Math.exp(-3.4 * dt));
+        this._tmpLook.set(0, 1.85, 8.2);
         this.camera.lookAt(this._tmpLook);
       } else {
         const dist = a.z < -6 ? 4.4 : 7.8;
