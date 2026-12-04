@@ -1077,19 +1077,74 @@ body.grand-finale-active .proximity-prompt {
   transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
 .ll-lock-btn:hover { transform: translateY(-2px); border-color: #ffe39c; }
-.ll-lock-btn.unlocked {
-  background: linear-gradient(155deg, rgba(143, 217, 138, 0.22), rgba(245, 199, 107, 0.2));
-  border-color: #9de59a; color: #ebffea;
+.ll-lock-btn.unlocked,
+.ll-lock-btn.has-real-msg {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.24), rgba(14, 28, 22, 0.88));
+  border-color: #34d399; color: #eafff5;
+  box-shadow: 0 0 16px rgba(52, 211, 153, 0.22);
 }
-.ll-lock-btn.active-lock { box-shadow: 0 0 18px rgba(245, 199, 107, 0.42); border-color: #fff0bd; }
-.ll-lock-icon { font-size: 1.35rem; }
+.ll-lock-btn.is-own-lock {
+  border-color: rgba(255, 226, 146, 0.78);
+}
+.ll-lock-btn.active-lock { box-shadow: 0 0 20px rgba(245, 199, 107, 0.48); border-color: #fff0bd; }
+.ll-lock-btn.has-real-msg.active-lock { box-shadow: 0 0 22px rgba(52, 211, 153, 0.55); border-color: #6ee7b7; }
+.ll-lock-icon { font-size: 1.32rem; }
 .ll-lock-role { font-size: 0.64rem; color: rgba(245, 224, 178, 0.78); font-weight: 600; }
-.ll-prayer-box {
-  padding: 15px 16px; border-radius: 16px;
-  background: rgba(12, 10, 8, 0.84); border: 1px solid rgba(245, 199, 107, 0.44);
+.ll-real-chip {
+  margin-top: 2px; padding: 2px 7px; border-radius: 999px;
+  font-size: 0.6rem; font-weight: 700; line-height: 1.35;
+  background: rgba(16, 185, 129, 0.22); border: 1px solid #34d399; color: #86efac;
+  white-space: nowrap;
 }
-.ll-prayer-box strong { display: block; color: var(--gold-100); font-family: var(--font-display); font-size: 1.15rem; margin-bottom: 6px; }
-.ll-prayer-box p { font-size: 0.9rem; color: var(--ivory); line-height: 1.8; }
+.ll-wait-chip {
+  margin-top: 2px; padding: 2px 7px; border-radius: 999px;
+  font-size: 0.58rem; font-weight: 600; line-height: 1.35;
+  background: rgba(245, 199, 107, 0.08); border: 1px solid rgba(245, 199, 107, 0.26);
+  color: rgba(245, 224, 178, 0.72); white-space: nowrap;
+}
+.ll-wait-chip.own {
+  background: rgba(245, 199, 107, 0.18); border-color: rgba(255, 224, 138, 0.62); color: #ffe9a8;
+}
+.ll-prayer-box {
+  padding: 14px 16px; border-radius: 16px;
+  background: rgba(12, 10, 8, 0.84); border: 1px solid rgba(245, 199, 107, 0.44);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.ll-prayer-box.is-real {
+  border-color: rgba(52, 211, 153, 0.72);
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.18);
+}
+.ll-prayer-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  margin-bottom: 6px;
+}
+.ll-prayer-box strong { display: block; color: var(--gold-100); font-family: var(--font-display); font-size: 1.12rem; margin: 0; }
+.ll-verified-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 999px;
+  background: rgba(16, 185, 129, 0.22); border: 1px solid #34d399;
+  color: #86efac; font-size: 0.72rem; font-weight: 700;
+}
+.ll-prayer-box p { font-size: 0.9rem; color: var(--ivory); line-height: 1.75; margin: 0; }
+.ll-writer-box {
+  margin-top: 12px; padding: 13px 14px; border-radius: 16px;
+  background: rgba(16, 20, 18, 0.86); border: 1px solid rgba(52, 211, 153, 0.42);
+}
+.ll-writer-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+  margin-bottom: 8px; font-size: 0.78rem; font-weight: 700; color: #fceec8;
+}
+.ll-writer-hint {
+  font-size: 0.68rem; font-weight: 600; color: #86efac;
+  padding: 2px 8px; border-radius: 999px; background: rgba(16, 185, 129, 0.16);
+}
+.ll-textarea { min-height: 58px; margin-bottom: 8px; }
+.ll-writer-actions {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+}
+.ll-writer-status {
+  font-size: 0.74rem; font-weight: 600; color: #86efac; line-height: 1.4;
+}
 
 .tele-eyepiece-wrap {
   width: min(320px, 72vw); aspect-ratio: 1; margin: 0 auto 12px;
@@ -1252,4 +1307,13 @@ body.grand-finale-active .proximity-prompt {
   .gf-credit-title { font-size: 1.25rem; }
   .gf-credit-sub { font-size: 0.74rem; }
   .tele-eyepiece-wrap { width: min(195px, 46vh); }
+  .ll-locks-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+  .ll-lock-btn { padding: 7px 5px; font-size: 0.68rem; gap: 2px; border-radius: 11px; }
+  .ll-lock-icon { font-size: 1.05rem; }
+  .ll-real-chip, .ll-wait-chip { font-size: 0.54rem; padding: 1px 5px; }
+  .ll-prayer-box { padding: 9px 12px; }
+  .ll-prayer-box strong { font-size: 0.96rem; }
+  .ll-prayer-box p { font-size: 0.78rem; line-height: 1.5; }
+  .ll-writer-box { margin-top: 8px; padding: 9px 11px; }
+  .ll-textarea { min-height: 44px; font-size: 0.78rem; }
 }

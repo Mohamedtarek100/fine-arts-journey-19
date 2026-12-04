@@ -29,7 +29,7 @@
     href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cairo:wght@400;500;600;700&family=Cinzel:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./louvre.css?v=35" />
+  <link rel="stylesheet" href="./louvre.css?v=36" />
   <link rel="stylesheet" href="./src/story/storyHud.css?v=35.1" />
 </head>
 <body class="portal-open gate-locked story-mode-active">
@@ -794,13 +794,27 @@
   <div id="love-locks-modal" class="museum-modal" role="dialog" aria-modal="true" aria-hidden="true">
     <div class="museum-modal-card locks-theme">
       <button class="mm-close" data-close-modal="love-locks-modal" type="button" aria-label="إغلاق">✕</button>
-      <span class="mm-kicker">🔐 سور أقفال باريس التذكارية • ساحة نافورات اللوفر الحية</span>
-      <h2>أقفال العائلة الثمانية المضيئة ليمنى</h2>
-      <p class="mm-sub">اضغطي على أي قفل ذهبي لفتحه وقراءة الدعوة السرية المحفورة عليه ليمنى في عامها الـ 19.</p>
+      <span class="mm-kicker">🔐 سور أقفال باريس التذكارية • رسائل حقيقية متصلة سحابياً</span>
+      <h2 id="ll-modal-title">أقفال العائلة الثمانية المضيئة ليمنى</h2>
+      <p id="ll-modal-sub" class="mm-sub">الأقفال التي تحمل العلامة الخضراء «رسالة حقيقية» هي رسائل كتبها أصحابها بأنفسهم ليمنى.</p>
       <div id="ll-locks-grid" class="ll-locks-grid"></div>
       <div id="ll-prayer-box" class="ll-prayer-box">
-        <strong id="ll-prayer-from">اختاري قفلاً ذهبياً من الأعلى</strong>
-        <p id="ll-prayer-text">كل قفل يحمل دعوة وأمنية خاصة لا تنطفئ، معلّقة أمام نافورات متحف اللوفر المضيئة.</p>
+        <div class="ll-prayer-head">
+          <strong id="ll-prayer-from">اختاري قفلاً من الأعلى لقراءة رسالته</strong>
+          <span id="ll-verified-badge" class="ll-verified-badge panel-hidden">🟢 رسالة حقيقية</span>
+        </div>
+        <p id="ll-prayer-text">كل رسالة حقيقية يكتبها أحد أفراد العائلة على قفله تظهر هنا فوراً بعلامة خضراء.</p>
+      </div>
+      <div id="ll-writer-box" class="ll-writer-box panel-hidden">
+        <div class="ll-writer-head">
+          <span id="ll-writer-label">✍️ اكتب رسالتك الحقيقية ليمنى على قفلك</span>
+          <span class="ll-writer-hint">تظهر ليمنى فوراً بعلامة خضراء</span>
+        </div>
+        <textarea id="ll-textarea" class="vm-textarea ll-textarea" rows="2" maxlength="220" placeholder="اكتب رسالتك الحقيقية ليمنى على هذا القفل..."></textarea>
+        <div class="ll-writer-actions">
+          <button id="ll-send-btn" class="btn-royal-gold compact" type="button">🔐 حفظ رسالتك الحقيقية على القفل</button>
+          <span id="ll-writer-status" class="ll-writer-status" aria-live="polite"></span>
+        </div>
       </div>
     </div>
   </div>
@@ -840,6 +854,6 @@
     </div>
   </div>
 
-  <script type="module" src="./louvre-app.js?v=35.2"></script>
+  <script type="module" src="./louvre-app.js?v=36"></script>
 </body>
 </html>

@@ -24,10 +24,34 @@ rules_version = '2';
 //   - version:   int       (required, 1..25)
 //                Must be 1 on create; must increment by exactly +1 on update, capped at 25.
 //
-// Access Patterns & Assumptions:
+// Access Patterns & Assumptions (familyWishes):
 //   - Firebase Anonymous Authentication MUST be enabled on the project.
 //   - Reads use `allow get` ONLY on the 7 allowlisted document IDs (no collection `list`).
 //     Client must read/listen via 7 explicit `doc(db, 'familyWishes', id)` references.
+//   - No PII (email, phone, address, private credentials) is stored in this collection.
+//   - Deletes are strictly denied for all clients.
+//
+// Collection: loveLocks
+// Document ID: Strictly allowlisted to all 8 family member IDs (including Yomna's self-promise padlock):
+//   'essam' | 'heba' | 'yomna' | 'youssef' | 'islam' | 'salwa' | 'nada' | 'mohamed'
+//
+// Fields (strict schema — zero additional fields permitted):
+//   - lockId:    string    (required, immutable, 4..7 chars)
+//                Must match the document ID path parameter and be in the 8-ID allowlist.
+//   - message:   string    (required, 3..220 chars, non-whitespace-only)
+//                Live Pont des Arts padlock message written by a family member for Yomna.
+//   - updatedAt: timestamp (required, must equal request.time / serverTimestamp())
+//                Server-enforced timestamp preventing client backdating or spoofing.
+//   - senderUid: string    (required, immutable, 1..128 chars)
+//                Opaque Firebase Anonymous Auth UID bound to request.auth.uid on create.
+//                Locks updates exclusively to the original creator session (wax-seal protection).
+//   - version:   int       (required, 1..25)
+//                Must be 1 on create; must increment by exactly +1 on update, capped at 25.
+//
+// Access Patterns & Assumptions (loveLocks):
+//   - Firebase Anonymous Authentication MUST be enabled on the project.
+//   - Reads use `allow get` ONLY on the 8 allowlisted document IDs (no collection `list`).
+//     Client must read/listen via 8 explicit `doc(db, 'loveLocks', id)` references.
 //   - No PII (email, phone, address, private credentials) is stored in this collection.
 //   - Deletes are strictly denied for all clients.
 //   - All other collections and subcollections are denied by default.
@@ -142,6 +166,44 @@ service cloud.firestore {
         request.resource.data.version == resource.data.version + 1;
     }
 
+    // Strict allowlist of the 8 family member IDs for Pont des Arts love locks
+    function isAllowedLockId(lockId) {
+      return lockId is string &&
+        lockId in ['essam', 'heba', 'yomna', 'youssef', 'islam', 'salwa', 'nada', 'mohamed'];
+    }
+
+    // Domain Validator for loveLocks (called on BOTH create and update to eliminate Update Bypass)
+    function isValidLoveLock(data, lockId) {
+      let allowedFields = ['lockId', 'message', 'updatedAt', 'senderUid', 'version'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        isAllowedLockId(lockId) &&
+        validStringLength(data.lockId, 4, 7) &&
+        data.lockId == lockId &&
+        isValidMessage(data.message) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time &&
+        validStringLength(data.senderUid, 1, 128) &&
+        data.senderUid == request.auth.uid &&
+        data.version is int &&
+        data.version >= 1 &&
+        data.version <= 25;
+    }
+
+    // Strict state-transition and immutability validator for loveLocks updates
+    function isValidLoveLockUpdate() {
+      return areImmutableFieldsUnchanged(['lockId', 'senderUid']) &&
+        uidNotModified() &&
+        'lockId' in resource.data &&
+        request.resource.data.lockId == resource.data.lockId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['message', 'updatedAt', 'version']) &&
+        'version' in resource.data &&
+        resource.data.version is int &&
+        resource.data.version >= 1 &&
+        resource.data.version < 25 &&
+        request.resource.data.version == resource.data.version + 1;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -165,6 +227,30 @@ service cloud.firestore {
         isAllowedSenderId(senderId) &&
         isValidFamilyWish(request.resource.data, senderId) &&
         isValidWishUpdate();
+
+      // Delete: strictly prohibited for all clients.
+      allow delete: if false;
+    }
+
+    match /loveLocks/{lockId} {
+      // Least-privilege read: allow direct `get` ONLY on the 8 allowlisted IDs for authenticated sessions.
+      // Deny collection-wide `list` queries so the collection cannot be enumerated.
+      allow get: if isAuthenticated() && isAllowedLockId(lockId);
+      allow list: if false;
+
+      // Create: authenticated session, allowlisted ID, full schema validation, version must start at 1.
+      allow create: if isAuthenticated() &&
+        isAllowedLockId(lockId) &&
+        uidUnchanged() &&
+        isValidLoveLock(request.resource.data, lockId) &&
+        request.resource.data.version == 1;
+
+      // Update: ONLY the original creator UID can edit their sealed padlock,
+      // with full re-validation, immutable identity fields, and strict +1 version cap (<= 25).
+      allow update: if isDocOwner() &&
+        isAllowedLockId(lockId) &&
+        isValidLoveLock(request.resource.data, lockId) &&
+        isValidLoveLockUpdate();
 
       // Delete: strictly prohibited for all clients.
       allow delete: if false;

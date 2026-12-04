@@ -40,6 +40,17 @@ const ALLOWED_VIP_IDS = new Set([
   'mohamed',
 ]);
 
+const ALLOWED_LOCK_IDS = new Set([
+  'essam',
+  'heba',
+  'yomna',
+  'youssef',
+  'islam',
+  'salwa',
+  'nada',
+  'mohamed',
+]);
+
 function sanitizeMessage(raw) {
   if (typeof raw !== 'string') return '';
   return raw
@@ -54,6 +65,7 @@ export class FamilyCloudVault {
     this.ready = false;
     this.uid = null;
     this.unsubscribers = [];
+    this.lockUnsubscribers = [];
     this.initPromise = this.init();
   }
 
@@ -79,7 +91,7 @@ export class FamilyCloudVault {
     if (onConnectionChange) onConnectionChange(ok);
     if (!ok || !this.db) return;
 
-    this.dispose();
+    this.disposeWishes();
 
     for (const senderId of ALLOWED_VIP_IDS) {
       const ref = doc(this.db, 'familyWishes', senderId);
@@ -160,7 +172,92 @@ export class FamilyCloudVault {
     }
   }
 
-  dispose() {
+  async subscribeLocks(onLockReceived, onConnectionChange) {
+    const ok = await this.initPromise;
+    if (onConnectionChange) onConnectionChange(ok);
+    if (!ok || !this.db) return;
+
+    this.disposeLocks();
+
+    for (const lockId of ALLOWED_LOCK_IDS) {
+      const ref = doc(this.db, 'loveLocks', lockId);
+      const unsub = onSnapshot(
+        ref,
+        (snap) => {
+          if (!snap.exists()) return;
+          const data = snap.data();
+          if (!data || data.lockId !== lockId) return;
+          const clean = sanitizeMessage(data.message);
+          if (clean.length < 3) return;
+          const ts = data.updatedAt?.toMillis ? data.updatedAt.toMillis() : Date.now();
+          onLockReceived({
+            lockId,
+            message: clean,
+            timestamp: ts,
+            isMine: data.senderUid === this.uid,
+            version: Number(data.version) || 1,
+          });
+        },
+        (err) => {
+          console.warn(`Lock snapshot listener (${lockId}):`, err?.code || err?.message);
+        }
+      );
+      this.lockUnsubscribers.push(unsub);
+    }
+  }
+
+  async publishLockMessage(lockId, rawMessage) {
+    if (!ALLOWED_LOCK_IDS.has(lockId)) {
+      return { ok: false, reason: 'invalid_lock' };
+    }
+    const clean = sanitizeMessage(rawMessage);
+    if (clean.length < 3) {
+      return { ok: false, reason: 'too_short' };
+    }
+
+    const ok = await this.initPromise;
+    if (!ok || !this.db || !this.uid) {
+      return { ok: false, reason: 'offline' };
+    }
+
+    try {
+      const ref = doc(this.db, 'loveLocks', lockId);
+      const snap = await getDoc(ref);
+
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          lockId,
+          message: clean,
+          updatedAt: serverTimestamp(),
+          senderUid: this.uid,
+          version: 1,
+        });
+        return { ok: true, mode: 'created', message: clean };
+      }
+
+      const existing = snap.data();
+      if (existing.senderUid !== this.uid) {
+        return { ok: false, reason: 'sealed_by_owner_device' };
+      }
+
+      const nextVer = (Number(existing.version) || 1) + 1;
+      if (nextVer > 25) {
+        return { ok: false, reason: 'rate_limit' };
+      }
+
+      await updateDoc(ref, {
+        message: clean,
+        updatedAt: serverTimestamp(),
+        version: increment(1),
+      });
+      return { ok: true, mode: 'updated', message: clean };
+    } catch (err) {
+      console.warn('Cloud lock publish error:', err?.code || err?.message);
+      return { ok: false, reason: err?.code || 'write_failed' };
+    }
+  }
+
+  disposeWishes() {
     while (this.unsubscribers.length) {
       try {
         this.unsubscribers.pop()();
@@ -168,5 +265,20 @@ export class FamilyCloudVault {
         // Ignore cleanup errors
       }
     }
+  }
+
+  disposeLocks() {
+    while (this.lockUnsubscribers.length) {
+      try {
+        this.lockUnsubscribers.pop()();
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+
+  dispose() {
+    this.disposeWishes();
+    this.disposeLocks();
   }
 }

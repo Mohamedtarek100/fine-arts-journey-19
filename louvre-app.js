@@ -12,7 +12,7 @@
  */
 
 import { SITE_CONFIG } from './config.js?v=24';
-import { FamilyCloudVault } from './firebase-sync.js?v=24';
+import { FamilyCloudVault } from './firebase-sync.js?v=36';
 import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=35';
 import { StoryDirector } from './src/story/StoryDirector.js?v=35.2';
 
@@ -289,14 +289,14 @@ const COMFORT_JAR_NOTES = {
 };
 
 const FAMILY_LOVE_LOCKS = [
-  { id: 'essam', nameAr: 'عصام', roleAr: 'والد يمنى', prayerAr: '«يا بنتي الغالية، ربنا يحفظكِ ويرزقكِ أعلى المراتب ويقرّ عيني بنجاحكِ وفرحتكِ في عامكِ الـ 19 وطول العمر.»' },
-  { id: 'heba', nameAr: 'هبة', roleAr: 'والدة يمنى', prayerAr: '«دعوة أمكِ لكِ في كل صلاة: ربنا يجبر خاطركِ ويبارك في صحتكِ ويحقق لكِ حلم كلية الفنون الجميلة بأجمل مما تتمنين.»' },
-  { id: 'yomna', nameAr: 'يمنى', roleAr: 'وعد يمنى لنفسها', prayerAr: '«أعد نفسي في عامي التاسع عشر أن أؤمن بموهبتي، وأتعامل مع أيامي بهدوء وفرح، وألا أستسلم أبداً.»' },
-  { id: 'youssef', nameAr: 'يوسف', roleAr: 'أخو يمنى', prayerAr: '«أحلى أخت في الدنيا، واثق إنكِ هتشرّفينا وتكسّري الدنيا في الرسم والجامعة، وأنا دايماً في ضهركِ.»' },
-  { id: 'islam', nameAr: 'إسلام', roleAr: 'أخو يمنى', prayerAr: '«ربنا يفتح لكِ كل أبواب الخير يا يمنى، وخليكي دايماً واثقة إن التعب ده كله آخرته فرحة كبيرة تليق بيكي.»' },
-  { id: 'salwa', nameAr: 'سلوى', roleAr: 'من العائلة', prayerAr: '«كل سنة وأنتِ طيبة وناجحة ومتألقة يا أجمل فنانة، ربنا يسعد قلبكِ وينوّر طريقكِ دايماً.»' },
-  { id: 'mohamed', nameAr: 'محمد', roleAr: 'مصمم الرحلة', prayerAr: '«هذه هدية تذكارية لكِ يا يمنى»' },
-  { id: 'nada', nameAr: 'ندى', roleAr: 'من العائلة', prayerAr: '«بحبكِ جداً يا يمنى ومؤمنة بيكي وبموهبتكِ الرائعة.. عامكِ الـ 19 هيكون أحلى وأجمل بداية إن شاء الله.»' },
+  { id: 'essam', nameAr: 'عصام', roleAr: 'والد يمنى' },
+  { id: 'heba', nameAr: 'هبة', roleAr: 'والدة يمنى' },
+  { id: 'yomna', nameAr: 'يمنى', roleAr: 'وعد يمنى لنفسها' },
+  { id: 'youssef', nameAr: 'يوسف', roleAr: 'أخو يمنى' },
+  { id: 'islam', nameAr: 'إسلام', roleAr: 'أخو يمنى' },
+  { id: 'salwa', nameAr: 'سلوى', roleAr: 'من العائلة' },
+  { id: 'mohamed', nameAr: 'محمد', roleAr: 'مصمم الرحلة' },
+  { id: 'nada', nameAr: 'ندى', roleAr: 'من العائلة' },
 ];
 
 function el(tag, className, text) {
@@ -1552,6 +1552,7 @@ function bootstrap() {
       openModal('cake-scroll-modal');
       emitBridge('onCakeScrollRead');
     } else if (id === 'love-locks') {
+      renderLoveLocksModal(true);
       audio.sparkleChime();
       openModal('love-locks-modal');
     } else if (id === 'comfort-jar') {
@@ -2059,32 +2060,185 @@ function bootstrap() {
     });
   }
 
-  // ==================== MODAL 11: PONT DES ARTS 8 FAMILY LOVE LOCKS («سور أقفال باريس») ====================
+  // ==================== MODAL 11: PONT DES ARTS 8 LIVE REAL-TIME FAMILY LOVE LOCKS («سور أقفال باريس») ====================
   const llGrid = document.getElementById('ll-locks-grid');
+  const llModalSub = document.getElementById('ll-modal-sub');
+  const llPrayerBox = document.getElementById('ll-prayer-box');
   const llPrayerFrom = document.getElementById('ll-prayer-from');
+  const llVerifiedBadge = document.getElementById('ll-verified-badge');
   const llPrayerText = document.getElementById('ll-prayer-text');
-  const unlockedLocks = new Set();
-  if (llGrid) {
+  const llWriterBox = document.getElementById('ll-writer-box');
+  const llWriterLabel = document.getElementById('ll-writer-label');
+  const llTextarea = document.getElementById('ll-textarea');
+  const llSendBtn = document.getElementById('ll-send-btn');
+  const llWriterStatus = document.getElementById('ll-writer-status');
+
+  const realLockMessages = new Map();
+  let selectedLockId = null;
+
+  function renderLoveLocksPrayer(lk, speakNow = false) {
+    if (!lk || !llPrayerBox) return;
+    const realEntry = realLockMessages.get(lk.id);
+    if (realEntry) {
+      llPrayerBox.classList.add('is-real');
+      if (llVerifiedBadge) llVerifiedBadge.classList.remove('panel-hidden');
+      if (llPrayerFrom) llPrayerFrom.textContent = `🔓 قفل ${lk.nameAr} (${lk.roleAr})`;
+      if (llPrayerText) llPrayerText.textContent = `«${realEntry.message}»`;
+      if (speakNow) audio.speakAr(realEntry.message);
+    } else {
+      llPrayerBox.classList.remove('is-real');
+      if (llVerifiedBadge) llVerifiedBadge.classList.add('panel-hidden');
+      if (llPrayerFrom) llPrayerFrom.textContent = `🔒 قفل ${lk.nameAr} (${lk.roleAr})`;
+      if (llPrayerText) {
+        const isOwn = activeRole && activeRole.id === lk.id;
+        llPrayerText.textContent = isOwn
+          ? 'لم تكتب رسالتك على هذا القفل بعد. اكتب رسالتك الحقيقية في الخانة بالأسفل لتظهر ليمنى فوراً بعلامة خضراء.'
+          : 'لم تُكتب رسالة حقيقية على هذا القفل بعد. عند كتابتها ستظهر هنا تلقائياً بعلامة خضراء.';
+      }
+    }
+  }
+
+  function renderLoveLocksWriter() {
+    if (!llWriterBox || !activeRole) return;
+    const ownLock = FAMILY_LOVE_LOCKS.find((item) => item.id === activeRole.id);
+    const shouldShow = Boolean(ownLock && (!activeRole.isHonoree || selectedLockId === activeRole.id));
+    llWriterBox.classList.toggle('panel-hidden', !shouldShow);
+    if (!shouldShow || !ownLock) return;
+
+    const existing = realLockMessages.get(ownLock.id);
+    if (llWriterLabel) {
+      llWriterLabel.textContent = activeRole.isHonoree
+        ? '✍️ اكتبي وعدكِ الحقيقي لنفسكِ على قفل يمنى'
+        : `✍️ اكتب رسالتك الحقيقية ليمنى على قفل ${ownLock.nameAr}`;
+    }
+    if (existing && !existing.isMine) {
+      if (llTextarea) {
+        llTextarea.value = existing.message;
+        llTextarea.disabled = true;
+      }
+      if (llSendBtn) {
+        llSendBtn.disabled = true;
+        llSendBtn.textContent = '🟢 تم تثبيت رسالتك الحقيقية على القفل';
+      }
+      if (llWriterStatus) llWriterStatus.textContent = '🟢 رسالتك محفوظة بالفعل وتظهر ليمنى بعلامة خضراء.';
+    } else {
+      if (llTextarea) {
+        llTextarea.disabled = false;
+        if (existing && existing.isMine && !llTextarea.value.trim()) {
+          llTextarea.value = existing.message;
+        }
+      }
+      if (llSendBtn) {
+        llSendBtn.disabled = false;
+        llSendBtn.textContent = existing
+          ? '🔐 تحديث رسالتك الحقيقية على القفل'
+          : '🔐 حفظ رسالتك الحقيقية على القفل';
+      }
+    }
+  }
+
+  function renderLoveLocksModal(autoFocusOwn = false) {
+    if (!llGrid) return;
+    const realCount = realLockMessages.size;
+    if (llModalSub) {
+      if (activeRole?.isHonoree) {
+        llModalSub.textContent = realCount > 0
+          ? `وصلت لكِ الآن ${realCount} من 8 رسائل حقيقية بعلامة خضراء من عائلتكِ. اضغطي على أي قفل لقراءته.`
+          : 'اضغطي على أي قفل لتفقّد الرسائل الحقيقية التي يكتبها أفراد العائلة ليمنى بعلامة خضراء.';
+      } else {
+        llModalSub.textContent = `يمكنك كتابة رسالتك الحقيقية ليمنى على قفلك (${activeRole?.nameAr || ''}) بالأسفل لتظهر لها فوراً بعلامة خضراء، كما يمكنك قراءة الرسائل الحقيقية الأخرى (${realCount} / 8).`;
+      }
+    }
+
+    if (autoFocusOwn && activeRole && !activeRole.isHonoree) {
+      selectedLockId = activeRole.id;
+      if (llWriterStatus) llWriterStatus.textContent = '';
+      const mine = realLockMessages.get(activeRole.id);
+      if (llTextarea) llTextarea.value = mine ? mine.message : '';
+    } else if (autoFocusOwn && activeRole?.isHonoree) {
+      if (llWriterStatus) llWriterStatus.textContent = '';
+    }
+
     const lockBtns = FAMILY_LOVE_LOCKS.map((lk) => {
-      const b = el('button', 'll-lock-btn');
+      const hasReal = realLockMessages.has(lk.id);
+      const isOwn = Boolean(activeRole && activeRole.id === lk.id);
+      const b = el(
+        'button',
+        `ll-lock-btn${hasReal ? ' has-real-msg unlocked' : ''}${isOwn ? ' is-own-lock' : ''}${selectedLockId === lk.id ? ' active-lock' : ''}`
+      );
       b.type = 'button';
-      const icon = el('span', 'll-lock-icon', '🔒');
-      b.append(icon, el('span', '', lk.nameAr), el('span', 'll-lock-role', lk.roleAr));
+      const icon = el('span', 'll-lock-icon', hasReal ? '🔓' : '🔒');
+      const statusChip = hasReal
+        ? el('span', 'll-real-chip', '🟢 رسالة حقيقية')
+        : el('span', `ll-wait-chip${isOwn ? ' own' : ''}`, isOwn ? '✍️ اكتب رسالتك' : 'في الانتظار');
+      b.append(icon, el('span', '', lk.nameAr), el('span', 'll-lock-role', lk.roleAr), statusChip);
       b.addEventListener('click', () => {
-        unlockedLocks.add(lk.id);
-        icon.textContent = '🔓';
-        b.classList.add('unlocked');
-        lockBtns.forEach((other) => other.classList.toggle('active-lock', other === b));
-        if (llPrayerFrom) llPrayerFrom.textContent = `🔐 قفل ${lk.nameAr} (${lk.roleAr}) — ${unlockedLocks.size} / 8 أقفال مفتوحة`;
-        if (llPrayerText) llPrayerText.textContent = lk.prayerAr;
+        selectedLockId = lk.id;
+        renderLoveLocksModal(false);
+        renderLoveLocksPrayer(lk, true);
         audio.sparkleChime();
-        audio.speakAr(lk.prayerAr);
-        emitBridge('onLocksInspected', { id: lk.id, count: unlockedLocks.size });
+        emitBridge('onLocksInspected', { id: lk.id, count: realLockMessages.size });
       });
       return b;
     });
     llGrid.replaceChildren(...lockBtns);
+
+    const activeLock = FAMILY_LOVE_LOCKS.find((item) => item.id === selectedLockId);
+    if (activeLock) {
+      renderLoveLocksPrayer(activeLock, false);
+    } else if (llPrayerBox) {
+      llPrayerBox.classList.remove('is-real');
+      if (llVerifiedBadge) llVerifiedBadge.classList.add('panel-hidden');
+      if (llPrayerFrom) llPrayerFrom.textContent = 'اختاري قفلاً من الأعلى لقراءة رسالته';
+      if (llPrayerText) {
+        llPrayerText.textContent = realCount > 0
+          ? `توجد الآن ${realCount} رسائل حقيقية تحمل العلامة الخضراء من أفراد العائلة.`
+          : 'كل رسالة حقيقية يكتبها أحد أفراد العائلة على قفله تظهر هنا فوراً بعلامة خضراء.';
+      }
+    }
+    renderLoveLocksWriter();
   }
+
+  if (llSendBtn && llTextarea) {
+    llSendBtn.addEventListener('click', async () => {
+      if (!activeRole) return;
+      const ownLock = FAMILY_LOVE_LOCKS.find((item) => item.id === activeRole.id);
+      if (!ownLock) return;
+      const msg = sanitizeText(llTextarea.value, 220);
+      if (msg.length < 3) {
+        if (llWriterStatus) llWriterStatus.textContent = 'يرجى كتابة رسالة قصيرة من 3 أحرف على الأقل.';
+        return;
+      }
+      llSendBtn.disabled = true;
+      if (llWriterStatus) llWriterStatus.textContent = '⏳ جاري حفظ رسالتك الحقيقية سحابياً...';
+      const res = await cloudVault.publishLockMessage(ownLock.id, msg);
+      llSendBtn.disabled = false;
+      if (res.ok) {
+        realLockMessages.set(ownLock.id, {
+          lockId: ownLock.id,
+          message: res.message || msg,
+          timestamp: Date.now(),
+          isMine: true,
+        });
+        selectedLockId = ownLock.id;
+        audio.sparkleChime();
+        renderLoveLocksModal(false);
+        renderLoveLocksPrayer(ownLock, false);
+        if (llWriterStatus) llWriterStatus.textContent = '🟢 تم حفظ رسالتك الحقيقية بنجاح وستظهر ليمنى فوراً بعلامة خضراء.';
+        emitBridge('onLocksInspected', { id: ownLock.id, count: realLockMessages.size });
+      } else if (res.reason === 'sealed_by_owner_device') {
+        if (llWriterStatus) llWriterStatus.textContent = '🔒 تم تثبيت رسالة حقيقية على هذا القفل مسبقاً من جهاز آخر.';
+      } else {
+        if (llWriterStatus) llWriterStatus.textContent = '⚠️ تعذّر الاتصال بالسحابة حالياً، يرجى التأكد من الإنترنت والمحاولة مرة أخرى.';
+      }
+    });
+  }
+
+  cloudVault.subscribeLocks((entry) => {
+    realLockMessages.set(entry.lockId, entry);
+    renderLoveLocksModal(false);
+  });
+  renderLoveLocksModal(false);
 
   // ==================== MODAL 12: STAR YOMNA TELESCOPE EYEPIECE («تلسكوب النجمة يمنى») ====================
   const teleCanvas = document.getElementById('star-eyepiece-canvas');
@@ -2247,6 +2401,7 @@ function bootstrap() {
     gtLocksBtn.addEventListener('click', () => {
       toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
       world.teleportToWaypoint(4, false);
+      renderLoveLocksModal(true);
       audio.sparkleChime();
       openModal('love-locks-modal');
     });
@@ -2931,6 +3086,7 @@ function bootstrap() {
     enteredPin = '';
     shownWelcomeOnce = false;
     storyEnteredOnce = false;
+    selectedLockId = null;
     closeAllModals();
     emitBridge('onGateLocked');
     toolsTray.classList.remove('open'); toolsTray.setAttribute('aria-hidden', 'true');
