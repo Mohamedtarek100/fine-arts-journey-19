@@ -14,7 +14,7 @@
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=24';
 import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=35';
-import { StoryDirector } from './src/story/StoryDirector.js?v=35.1';
+import { StoryDirector } from './src/story/StoryDirector.js?v=35.2';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
@@ -295,7 +295,7 @@ const FAMILY_LOVE_LOCKS = [
   { id: 'youssef', nameAr: 'يوسف', roleAr: 'أخو يمنى', prayerAr: '«أحلى أخت في الدنيا، واثق إنكِ هتشرّفينا وتكسّري الدنيا في الرسم والجامعة، وأنا دايماً في ضهركِ.»' },
   { id: 'islam', nameAr: 'إسلام', roleAr: 'أخو يمنى', prayerAr: '«ربنا يفتح لكِ كل أبواب الخير يا يمنى، وخليكي دايماً واثقة إن التعب ده كله آخرته فرحة كبيرة تليق بيكي.»' },
   { id: 'salwa', nameAr: 'سلوى', roleAr: 'من العائلة', prayerAr: '«كل سنة وأنتِ طيبة وناجحة ومتألقة يا أجمل فنانة، ربنا يسعد قلبكِ وينوّر طريقكِ دايماً.»' },
-  { id: 'mohamed', nameAr: 'محمد طارق', roleAr: 'مصمم الرحلة', prayerAr: '«صنعتُ لكِ باريس واللوفر هنا لتتذكّري دائماً أن الثانوية ليست آخر الطريق بل هي البداية، وأن لكِ 1000 وسيلة للقمة.»' },
+  { id: 'mohamed', nameAr: 'محمد', roleAr: 'مصمم الرحلة', prayerAr: '«هذه هدية تذكارية لكِ يا يمنى»' },
   { id: 'nada', nameAr: 'ندى', roleAr: 'من العائلة', prayerAr: '«بحبكِ جداً يا يمنى ومؤمنة بيكي وبموهبتكِ الرائعة.. عامكِ الـ 19 هيكون أحلى وأجمل بداية إن شاء الله.»' },
 ];
 
@@ -1602,24 +1602,15 @@ function bootstrap() {
   try {
     const savedEndings = JSON.parse(window.localStorage.getItem(STORY_ENDINGS_KEY) || '[]');
     if (Array.isArray(savedEndings)) savedEndings.forEach((id) => { if (STORY_ENDINGS[id]) unlockedEndings.add(id); });
-    const savedCampaign = JSON.parse(window.localStorage.getItem(STORY_CAMPAIGN_KEY) || 'null');
-    if (Array.isArray(savedCampaign)) {
-      savedCampaign.forEach((entry, idx) => {
-        if (entry && STORY_CHAPTERS[idx]) {
-          const match = STORY_CHAPTERS[idx].choices.find((c) => c.id === entry.id);
-          if (match) storySelections[idx] = { chapterIdx: idx, chapterTitleAr: STORY_CHAPTERS[idx].badgeAr, ...match };
-        }
-      });
-    }
+    // Always start the story fresh from Chapter 1 on every visit for every visitor
+    window.localStorage.removeItem(STORY_CAMPAIGN_KEY);
   } catch { /* ignore */ }
 
   const persistUnlockedEndings = () => {
     try { window.localStorage.setItem(STORY_ENDINGS_KEY, JSON.stringify(Array.from(unlockedEndings))); } catch { /* ignore */ }
   };
   const persistStoryCampaign = () => {
-    try {
-      window.localStorage.setItem(STORY_CAMPAIGN_KEY, JSON.stringify(storySelections.map((s) => (s ? { id: s.id } : null))));
-    } catch { /* ignore */ }
+    try { window.localStorage.removeItem(STORY_CAMPAIGN_KEY); } catch { /* ignore */ }
   };
 
   const getEarnedStoryRelic = () => {

@@ -384,28 +384,23 @@ export class StoryDirector {
   }
 
   loadRoleState() {
+    // Always restart the story cleanly from Chapter 1 on every site entry for every visitor
     this.step = 'ch1_intro';
     this.choices = {};
     this.scannedPaintings = new Set();
     this.pendingModalCompletion = null;
+    this.pendingPaintingReveal = null;
     this.driveSubtitlePlayed = false;
+    this.hallRevealPlayed = false;
+    this.domeEntrancePlayed = false;
     try {
-      const saved = JSON.parse(window.localStorage.getItem(this.getSaveKey()) || 'null');
-      if (saved && typeof saved.step === 'string' && ORDERED_STEPS.includes(saved.step)) {
-        this.step = saved.step === 'ch8_finale' ? 'ch8_cake' : saved.step;
-        if (saved.choices && typeof saved.choices === 'object') this.choices = saved.choices;
-        if (Array.isArray(saved.scanned)) saved.scanned.forEach((id) => this.scannedPaintings.add(id));
-      }
+      window.localStorage.removeItem(this.getSaveKey());
     } catch { /* ignore */ }
   }
 
   saveRoleState() {
     try {
-      window.localStorage.setItem(this.getSaveKey(), JSON.stringify({
-        step: this.step,
-        choices: this.choices,
-        scanned: Array.from(this.scannedPaintings),
-      }));
+      window.localStorage.removeItem(this.getSaveKey());
     } catch { /* ignore */ }
   }
 
@@ -1383,13 +1378,10 @@ export class StoryDirector {
 
     b.on('onGameEntered', () => {
       this.loadRoleState();
-      this.setMode(this.mode === 'freeroam' ? 'freeroam' : 'story', true);
-      if (this.mode === 'story') {
-        if (this.step === 'completed') this.step = 'ch8_cake';
-        if (this.step === 'ch1_intro' && this.introStartedForSession) this.step = 'ch1_enter_bmw';
-        this.introStartedForSession = true;
-        this.enterCurrentStep();
-      }
+      this.resetCampaign(false);
+      this.setMode('story', true);
+      this.introStartedForSession = true;
+      this.enterCurrentStep();
     });
 
     b.on('onGateLocked', () => {
