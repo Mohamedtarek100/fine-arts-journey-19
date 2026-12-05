@@ -27,6 +27,7 @@ import { OutputPass } from './vendor/postprocessing/OutputPass.js';
 import { ASSET_MANIFEST } from './src/assets/assetManifest.js?v=29';
 import { AssetManager } from './src/assets/AssetManager.js?v=29';
 import { CinematicCamera } from './src/story/CinematicCamera.js?v=35';
+import { createParisSkyTexture } from './src/world/ParisSkyGenerator.js?v=37';
 
 const CAT_TAIL_BONES = ['Wolf_Tail_01_02SHJnt_37', 'Wolf_Tail_01_03SHJnt_36', 'Wolf_Tail_01_04SHJnt_35', 'Wolf_Tail_01_05SHJnt_34'];
 const _TMP_V1 = new THREE.Vector3();
@@ -282,31 +283,31 @@ export const HIDDEN_SEALS_DATA = [
 
 const TIME_PRESETS = {
   sunset: {
-    labelAr: '🌇 غروب باريس', hdriKey: 'sunset', bgBlur: 0.012, bgIntensity: 0.86, envIntensity: 1.05, bgRotY: 1.05,
+    labelAr: '🌇 غروب باريس', hdriKey: 'sunset', bgBlur: 0, bgIntensity: 1.0, envIntensity: 1.05, bgRotY: 0.28,
     sunColor: 0xffc685, sunIntensity: 2.55, sunPos: new THREE.Vector3(-55, 28, -32),
     hemiSky: 0xffe4c4, hemiGround: 0x302420, hemiIntensity: 0.88,
-    fogColor: 0xc98a63, fogDensity: 0.0019, exposure: 0.96, bloomStrength: 0.2,
+    fogColor: 0xc98a63, fogDensity: 0.0018, groundColor: 0x3b2c27, exposure: 0.96, bloomStrength: 0.2,
     windowEmissive: 0.95, lampFilament: 3.4, searchlightOpacity: 0.12,
   },
   day: {
-    labelAr: '☀️ نهار باريس', hdriKey: 'day', bgBlur: 0.006, bgIntensity: 1.0, envIntensity: 1.2, bgRotY: 0.6,
+    labelAr: '☀️ نهار باريس', hdriKey: 'day', bgBlur: 0, bgIntensity: 1.0, envIntensity: 1.2, bgRotY: 0.2,
     sunColor: 0xfff5e4, sunIntensity: 3.1, sunPos: new THREE.Vector3(-34, 72, -18),
     hemiSky: 0xdcecff, hemiGround: 0x5c5348, hemiIntensity: 1.15,
-    fogColor: 0x9bb7d6, fogDensity: 0.0014, exposure: 0.98, bloomStrength: 0.16,
+    fogColor: 0xb5cfe8, fogDensity: 0.0014, groundColor: 0x6f7c8a, exposure: 0.98, bloomStrength: 0.16,
     windowEmissive: 0.08, lampFilament: 0.4, searchlightOpacity: 0.0,
   },
   night: {
-    labelAr: '🌙 ليل باريس', hdriKey: 'night', bgBlur: 0.01, bgIntensity: 0.95, envIntensity: 0.95, bgRotY: 1.2,
-    sunColor: 0x8eaef0, sunIntensity: 0.95, sunPos: new THREE.Vector3(36, 48, -50),
-    hemiSky: 0x3b4f7a, hemiGround: 0x161210, hemiIntensity: 0.68,
-    fogColor: 0x0a1020, fogDensity: 0.0025, exposure: 1.12, bloomStrength: 0.42,
+    labelAr: '🌙 ليل باريس', hdriKey: 'night', bgBlur: 0, bgIntensity: 1.0, envIntensity: 0.44, bgRotY: 1.45,
+    sunColor: 0x9ab5e8, sunIntensity: 0.9, sunPos: new THREE.Vector3(36, 48, -50),
+    hemiSky: 0x354970, hemiGround: 0x1c1512, hemiIntensity: 0.72,
+    fogColor: 0x0c1529, fogDensity: 0.0021, groundColor: 0x0b1220, exposure: 1.05, bloomStrength: 0.38,
     windowEmissive: 1.48, lampFilament: 4.5, searchlightOpacity: 0.52,
   },
   gallery: {
-    labelAr: '🏛️ أتيليه دافئ', hdriKey: 'sunset', bgBlur: 0.014, bgIntensity: 0.88, envIntensity: 1.05, bgRotY: 2.45,
+    labelAr: '🏛️ أتيليه دافئ', hdriKey: 'sunset', bgBlur: 0, bgIntensity: 1.0, envIntensity: 1.05, bgRotY: 0.45,
     sunColor: 0xffd28e, sunIntensity: 2.35, sunPos: new THREE.Vector3(-28, 42, -30),
     hemiSky: 0xffebd0, hemiGround: 0x332419, hemiIntensity: 1.05,
-    fogColor: 0x6b4d3a, fogDensity: 0.0018, exposure: 1.08, bloomStrength: 0.26,
+    fogColor: 0x6b4d3a, fogDensity: 0.0018, groundColor: 0x2f231f, exposure: 1.06, bloomStrength: 0.26,
     windowEmissive: 1.1, lampFilament: 3.4, searchlightOpacity: 0.16,
   },
 };
@@ -464,6 +465,8 @@ export class LouvreParisWorld3D {
     this.cobbleMat = null;
     this.lampFilamentMat = null;
     this.hdriMaps = { sunset: null, day: null, night: null };
+    this.skyTextures = {};
+    this.horizonGroundMat = null;
 
     this.isLooking = false;
     this.lookPointerId = null;
@@ -772,16 +775,28 @@ export class LouvreParisWorld3D {
     }
   }
 
+  getParisSkyTexture(mode = 'sunset') {
+    const key = TIME_PRESETS[mode] ? mode : 'sunset';
+    if (!this.skyTextures[key]) {
+      this.skyTextures[key] = createParisSkyTexture(key);
+    }
+    return this.skyTextures[key];
+  }
+
   applyCurrentHDRI() {
     const p = TIME_PRESETS[this.timeOfDay] || TIME_PRESETS.sunset;
+    // Always display our clean photorealistic 360° Paris sky + distant Haussmann skyline on scene.background
+    // (eliminates street-level trees & modern buildings baked into raw HDRI photos!)
+    this.scene.background = this.getParisSkyTexture(this.timeOfDay);
+    if ('backgroundBlurriness' in this.scene) this.scene.backgroundBlurriness = 0;
+    if ('backgroundIntensity' in this.scene) this.scene.backgroundIntensity = p.bgIntensity;
+    if (this.scene.backgroundRotation) this.scene.backgroundRotation.y = p.bgRotY || 0;
+
+    // Preserve real Poly Haven 1K HDRIs strictly on scene.environment for realistic BMW, glass & metallic reflections
     const tex = this.hdriMaps[p.hdriKey] || this.hdriMaps.sunset || this.hdriMaps.day || this.hdriMaps.night;
     if (!tex) return;
-    this.scene.background = tex;
     this.scene.environment = tex;
-    if ('backgroundBlurriness' in this.scene) this.scene.backgroundBlurriness = p.bgBlur;
-    if ('backgroundIntensity' in this.scene) this.scene.backgroundIntensity = p.bgIntensity;
     if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = p.envIntensity;
-    if (this.scene.backgroundRotation) this.scene.backgroundRotation.y = p.bgRotY || 0;
     if (this.scene.environmentRotation) this.scene.environmentRotation.y = p.bgRotY || 0;
   }
 
@@ -959,6 +974,7 @@ export class LouvreParisWorld3D {
     if (this.bloomPass) this.bloomPass.strength = this.uvMode ? 0.56 : p.bloomStrength;
 
     this.applyCurrentHDRI();
+    if (this.horizonGroundMat && p.groundColor !== undefined) this.horizonGroundMat.color.setHex(p.groundColor);
     this.emissiveBuildingMats.forEach((m) => { m.emissiveIntensity = p.windowEmissive; });
     if (this.lampFilamentMat) this.lampFilamentMat.emissiveIntensity = p.lampFilament;
     if (this.eiffelSearchlightMat) this.eiffelSearchlightMat.opacity = this.sparkleShowTimer > 0 ? 0.56 : p.searchlightOpacity;
@@ -1001,6 +1017,13 @@ export class LouvreParisWorld3D {
   buildGrand525mWetBoulevardAndHaussmannCity() {
     const city = this.outdoorCityGroup;
     const len = 424, midZ = 244;
+
+    // Continuous distant Parisian ground plane extending to the horizon (eliminates empty void behind Louvre & Dome in aerial views!)
+    this.horizonGroundMat = new THREE.MeshBasicMaterial({ color: 0x3b2c27 });
+    const horizonGround = new THREE.Mesh(new THREE.CircleGeometry(435, 36), this.horizonGroundMat);
+    horizonGround.rotation.x = -Math.PI / 2;
+    horizonGround.position.set(0, -0.24, 150);
+    city.add(horizonGround);
 
     this.cobbleMat = new THREE.MeshStandardMaterial({
       map: this.cobbleScan.map, normalMap: this.cobbleScan.normalMap, normalScale: new THREE.Vector2(0.88, 0.88),

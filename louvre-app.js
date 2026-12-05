@@ -13,7 +13,7 @@
 
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=36';
-import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=35';
+import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=37';
 import { StoryDirector } from './src/story/StoryDirector.js?v=35.2';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
