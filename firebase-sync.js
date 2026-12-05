@@ -98,7 +98,10 @@ export class FamilyCloudVault {
       const unsub = onSnapshot(
         ref,
         (snap) => {
-          if (!snap.exists()) return;
+          if (!snap.exists()) {
+            onWishReceived({ senderId, deleted: true });
+            return;
+          }
           const data = snap.data();
           if (!data || data.senderId !== senderId) return;
           const clean = sanitizeMessage(data.message);
@@ -184,7 +187,10 @@ export class FamilyCloudVault {
       const unsub = onSnapshot(
         ref,
         (snap) => {
-          if (!snap.exists()) return;
+          if (!snap.exists()) {
+            onLockReceived({ lockId, deleted: true });
+            return;
+          }
           const data = snap.data();
           if (!data || data.lockId !== lockId) return;
           const clean = sanitizeMessage(data.message);

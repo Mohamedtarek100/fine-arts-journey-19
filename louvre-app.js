@@ -12,7 +12,7 @@
  */
 
 import { SITE_CONFIG } from './config.js?v=24';
-import { FamilyCloudVault } from './firebase-sync.js?v=36';
+import { FamilyCloudVault } from './firebase-sync.js?v=38.1';
 import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=37';
 import { StoryDirector } from './src/story/StoryDirector.js?v=38';
 
@@ -618,6 +618,11 @@ class SharedFamilyVault {
     const clean = sanitizeText(msg, 220);
     if (!clean) return;
     this.messages[id] = { message: clean, timestamp: Date.now(), custom: true };
+    try { window.localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(this.messages)); } catch { /* ignore */ }
+  }
+  remove(id) {
+    if (!this.messages[id]) return;
+    delete this.messages[id];
     try { window.localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(this.messages)); } catch { /* ignore */ }
   }
   getEntry(role) {
@@ -1451,7 +1456,11 @@ function bootstrap() {
   });
 
   cloudVault.subscribeAll(
-    ({ senderId, message }) => { vaultStore.save(senderId, message); renderVaultModal(); },
+    ({ senderId, message, deleted }) => {
+      if (deleted) vaultStore.remove(senderId);
+      else vaultStore.save(senderId, message);
+      renderVaultModal();
+    },
     (connected) => {
       vmCloudStatus.textContent = connected
         ? '🟢 متصل سحابياً الآن (Firebase Cloud Firestore) — الرسائل تظهر لحظياً في صندوق يمنى.'
@@ -2249,7 +2258,8 @@ function bootstrap() {
   }
 
   cloudVault.subscribeLocks((entry) => {
-    realLockMessages.set(entry.lockId, entry);
+    if (entry.deleted) realLockMessages.delete(entry.lockId);
+    else realLockMessages.set(entry.lockId, entry);
     renderLoveLocksModal(false);
   });
   renderLoveLocksModal(false);
