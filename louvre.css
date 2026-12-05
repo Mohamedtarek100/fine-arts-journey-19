@@ -730,9 +730,18 @@ body.portal-open .cat-guide-card { opacity: 0; pointer-events: none; }
 .art-extra-card { padding: 12px 14px; border-radius: 12px; background: rgba(232, 194, 104, 0.1); border: 1px dashed rgba(238, 210, 138, 0.45); font-size: 0.84rem; line-height: 1.75; color: var(--ivory); }
 
 .vm-inbox-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; text-align: right; margin-bottom: 12px; }
-.vm-env-card { padding: 13px; border-radius: 14px; background: rgba(255, 245, 224, 0.04); border: 1px solid var(--border-gold); }
-.vm-env-card strong { display: block; font-family: var(--font-display); font-size: 1.12rem; color: var(--gold-100); margin-bottom: 4px; }
-.vm-env-card p { font-size: 0.85rem; line-height: 1.7; color: var(--ivory); }
+.vm-env-card { padding: 13px; border-radius: 14px; background: rgba(255, 245, 224, 0.04); border: 1px solid var(--border-gold); transition: border-color 0.25s ease, box-shadow 0.25s ease; }
+.vm-env-card.is-real-msg {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.16), rgba(14, 26, 20, 0.86));
+  border-color: #34d399;
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.18);
+}
+.vm-env-card.is-waiting { opacity: 0.78; }
+.vm-env-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.vm-env-card strong { display: block; font-family: var(--font-display); font-size: 1.08rem; color: var(--gold-100); margin: 0; }
+.vm-env-card.is-real-msg strong { color: #eafff5; }
+.vm-env-card p { font-size: 0.85rem; line-height: 1.7; color: var(--ivory); margin: 0; }
+.vm-env-card.is-waiting p { color: rgba(245, 232, 204, 0.68); font-size: 0.8rem; }
 .vm-sender-box { display: flex; flex-direction: column; gap: 10px; text-align: right; margin-bottom: 10px; }
 .vm-sender-tag { font-size: 0.86rem; color: var(--gold-200); }
 .vm-presets { display: flex; flex-direction: column; gap: 6px; }

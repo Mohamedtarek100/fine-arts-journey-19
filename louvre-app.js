@@ -14,7 +14,7 @@
 import { SITE_CONFIG } from './config.js?v=24';
 import { FamilyCloudVault } from './firebase-sync.js?v=36';
 import { LouvreParisWorld3D, STORY_WAYPOINTS, HIDDEN_SEALS_DATA } from './louvre-world.js?v=37';
-import { StoryDirector } from './src/story/StoryDirector.js?v=35.2';
+import { StoryDirector } from './src/story/StoryDirector.js?v=38';
 
 const VAULT_STORAGE_KEY = 'yomna_family_vault_xix_v1';
 const WALL_PAINTING_KEY = 'yomna_louvre_wall_painting_v1';
@@ -622,7 +622,7 @@ class SharedFamilyVault {
   }
   getEntry(role) {
     if (this.messages[role.id]) return { message: this.messages[role.id].message, isCustom: true };
-    return { message: role.defaultVaultMsg || '', isCustom: false };
+    return { message: '', isCustom: false };
   }
 }
 
@@ -1383,19 +1383,33 @@ function bootstrap() {
     vmDelivery.classList.remove('open');
     if (activeRole.isHonoree) {
       vmInbox.classList.remove('panel-hidden'); vmSender.classList.add('panel-hidden');
+      const realCount = familyRoles.filter((r) => vaultStore.getEntry(r).isCustom).length;
       vmTitle.textContent = 'صندوق رسائل عائلتكِ داخل متحف اللوفر 💌';
-      vmSub.textContent = 'كل رسالة يرسلها أفراد عائلتكِ تصل فوراً سحابياً داخل هذا الصندوق الملكي.';
+      vmSub.textContent = realCount > 0
+        ? `وصلت لكِ الآن ${realCount} من ${familyRoles.length} رسائل حقيقية بعلامة خضراء من عائلتكِ داخل الصندوق الملكي.`
+        : 'كل رسالة حقيقية يرسلها أفراد عائلتكِ تصل فوراً سحابياً داخل هذا الصندوق الملكي بعلامة خضراء.';
       vmInbox.replaceChildren(...familyRoles.map((r) => {
-        const entry = vaultStore.getEntry(r), card = el('article', 'vm-env-card');
-        card.append(el('strong', '', `${r.displayFullAr}${entry.isCustom ? ' ✦ (رسالة جديدة وصلت لكِ)' : ''}`), el('p', '', entry.message));
+        const entry = vaultStore.getEntry(r);
+        const card = el('article', `vm-env-card${entry.isCustom ? ' is-real-msg' : ' is-waiting'}`);
+        const head = el('div', 'vm-env-head');
+        const badge = entry.isCustom
+          ? el('span', 'll-verified-badge', '🟢 رسالة حقيقية')
+          : el('span', 'll-wait-chip', '🔒 في الانتظار');
+        head.append(el('strong', '', r.displayFullAr), badge);
+        const bodyTxt = entry.isCustom
+          ? `«${entry.message}»`
+          : 'لم تُرسل رسالة حقيقية بعد. عند إرسالها ستظهر هنا فوراً بعلامة خضراء.';
+        card.append(head, el('p', '', bodyTxt));
         return card;
       }));
     } else {
       vmInbox.classList.add('panel-hidden'); vmSender.classList.remove('panel-hidden');
-      vmTitle.textContent = 'أرسل رسالتك لصندوق يمنى داخل متحف اللوفر 💌';
-      vmSub.textContent = 'اكتب تهنئتك وتشجيعك ليمنى لتصل فوراً سحابياً إلى صندوقها الخاص في المتحف.';
+      vmTitle.textContent = 'أرسل رسالتك الحقيقية لصندوق يمنى داخل اللوفر 💌';
+      vmSub.textContent = 'اكتب تهنئتك الحقيقية ليمنى لتصل فوراً سحابياً إلى صندوقها الخاص بعلامة خضراء.';
       vmSenderName.textContent = activeRole.displayFullAr;
-      vmTextarea.value = vaultStore.getEntry(activeRole).message;
+      const mine = vaultStore.getEntry(activeRole);
+      vmTextarea.value = mine.isCustom ? mine.message : '';
+      vmTextarea.placeholder = 'اكتب رسالتك الحقيقية ليمنى لتظهر في صندوقها بعلامة خضراء...';
       vmPresets.replaceChildren(...(activeRole.cardPresets || []).map((txt) => {
         const b = el('button', 'vm-preset-btn', txt); b.type = 'button';
         b.addEventListener('click', () => { vmTextarea.value = txt; });
@@ -1412,8 +1426,8 @@ function bootstrap() {
     const res = await cloudVault.publishWish(activeRole.id, msg);
     vmSendBtn.disabled = false; audio.chime();
     vmDeliveryMsg.textContent = res.ok
-      ? '✅ وصلت رسالتك سحابياً في نفس اللحظة إلى صندوق يمنى داخل متحف اللوفر.'
-      : '✅ تم حفظ رسالتك في الصندوق — يمكنك أيضاً مشاركتها على واتساب:';
+      ? '🟢 وصلت رسالتك الحقيقية سحابياً في نفس اللحظة إلى صندوق يمنى وستظهر لها بعلامة خضراء.'
+      : '🟢 تم حفظ رسالتك الحقيقية في الصندوق — يمكنك أيضاً مشاركتها على واتساب:';
     const token = encodeGiftToken(activeRole.id, msg);
     latestGiftUrl = `${window.location.origin}${window.location.pathname}?gift=${encodeURIComponent(token)}`;
     vmWaLink.href = `https://wa.me/?text=${encodeURIComponent(`🎁 رسالة تهنئة خاصة إلى يمنى داخل متحف اللوفر 3D من ${activeRole.displayFullAr}:\n${latestGiftUrl}`)}`;
